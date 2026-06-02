@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acompanhamento de Atrasos</title>
+<style>
+  :root{
+    --bg:#0b0f17; --card:#131a26; --card2:#0f1521; --bd:#1f2a3a;
+    --tx:#e5e7eb; --mut:#93a4bd; --hint:#6b7a91;
+    --red:#ef4444; --amber:#f59e0b; --blue:#3b82f6; --teal:#14b8a6; --green:#22c55e;
+    --mono:ui-monospace,"Cascadia Code",Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:14px}
+  a{color:inherit;text-decoration:none}
+  .wrap{max-width:1500px;margin:0 auto;padding:18px 22px 60px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
+    padding-bottom:14px;border-bottom:1px solid var(--bd);margin-bottom:18px}
+  .ttl{display:flex;align-items:center;gap:14px}
+  .ttl h1{font-size:15px;font-weight:600;letter-spacing:.12em;margin:0;color:var(--tx);text-transform:uppercase}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--red)}
+  .back{font-size:12px;color:var(--mut);border:1px solid var(--bd);border-radius:7px;
+    padding:6px 12px;transition:.15s}
+  .back:hover{background:var(--card);color:var(--tx)}
+  .meta{font-size:12px;color:var(--hint);font-family:var(--mono);text-align:right;line-height:1.5}
+  .periodo{display:flex;gap:6px}
+  .periodo button{background:transparent;color:var(--mut);border:1px solid var(--bd);
+    border-radius:7px;padding:6px 14px;font-size:12px;cursor:pointer;transition:.15s}
+  .periodo button:hover{color:var(--tx)}
+  .periodo button.on{background:#1d2b42;color:#cfe0ff;border-color:#33507d}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+  .kpi{background:var(--card);border:1px solid var(--bd);border-radius:11px;padding:14px 16px}
+  .kpi .lab{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em}
+  .kpi .big{font-size:26px;font-weight:600;margin-top:6px;line-height:1}
+  .kpi .name{font-size:16px;font-weight:600;margin-top:6px;line-height:1.2}
+  .kpi .sub{font-size:12px;color:var(--mut);margin-top:5px;font-family:var(--mono)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px}
+  .panel{background:var(--card);border:1px solid var(--bd);border-radius:11px;padding:16px 18px}
+  .panel h2{font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;
+    letter-spacing:.08em;margin:0 0 14px;display:flex;align-items:center;gap:8px}
+  .panel h2 .pdot{width:7px;height:7px;border-radius:50%}
+  .bars{display:flex;flex-direction:column;gap:9px}
+  .row{display:grid;grid-template-columns:150px 1fr auto;align-items:center;gap:10px}
+  .row .rl{font-size:13px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .track{height:16px;background:var(--card2);border-radius:5px;overflow:hidden}
+  .fill{height:100%;border-radius:5px;min-width:2px;transition:width .4s}
+  .rv{font-size:12px;color:var(--mut);font-family:var(--mono);white-space:nowrap;min-width:62px;text-align:right}
+  .dias{display:flex;align-items:flex-end;gap:5px;height:200px;padding-top:8px;overflow-x:auto}
+  .col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;min-width:30px;flex:1}
+  .col .cb{width:100%;max-width:26px;background:var(--blue);border-radius:4px 4px 0 0;min-height:2px;transition:height .4s}
+  .col.pk .cb{background:var(--red)}
+  .col .cv{font-size:11px;color:var(--mut);font-family:var(--mono)}
+  .col .cd{font-size:10px;color:var(--hint);font-family:var(--mono);writing-mode:vertical-rl;transform:rotate(180deg);max-height:54px}
+  .empty{color:var(--hint);font-size:13px;padding:24px 0;text-align:center}
+  .aviso{background:#2a1b1b;border:1px solid #5a2b2b;color:#f0b4b4;border-radius:10px;
+    padding:14px 16px;font-size:13px;margin-bottom:18px;display:none}
+  .foot{margin-top:22px;font-size:11px;color:var(--hint);font-family:var(--mono);text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="ttl">
+      <span class="dot"></span>
+      <h1>Acompanhamento de Atrasos</h1>
+      <a class="back" href="dashboard.html">&larr; Voltar ao painel</a>
+    </div>
+    <div style="display:flex;align-items:center;gap:16px">
+      <div class="periodo" id="periodo">
+        <button data-p="tudo" class="on">Tudo</button>
+        <button data-p="7">7 dias</button>
+        <button data-p="30">30 dias</button>
+      </div>
+      <div class="meta" id="meta">carregando&hellip;</div>
+    </div>
+  </header>
+
+  <div class="aviso" id="aviso"></div>
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid">
+    <div class="panel">
+      <h2><span class="pdot" style="background:var(--red)"></span>Motivo que mais atrasa</h2>
+      <div class="bars" id="pMotivo"></div>
+    </div>
+    <div class="panel">
+      <h2><span class="pdot" style="background:var(--blue)"></span>Atrasos por dia (data de embarque)</h2>
+      <div class="dias" id="pDia"></div>
+    </div>
+    <div class="panel">
+      <h2><span class="pdot" style="background:var(--teal)"></span>Fábrica / origem que mais atrasa</h2>
+      <div class="bars" id="pFab"></div>
+    </div>
+    <div class="panel">
+      <h2><span class="pdot" style="background:var(--amber)"></span>Responsável que mais atrasa</h2>
+      <div class="bars" id="pResp"></div>
+    </div>
+  </div>
+
+  <div class="foot" id="foot"></div>
+</div>
+
+<script>
+(function(){
+  var DADOS = [];
+  var TODAY = new Date().toISOString().slice(0,10);
+  var STATUS_AB_DATA = '', BBOG_DATA = '', NEXT_UPDATE = '';
+
+  function dataMenos(iso, dias){
+    var p = iso.split('-');
+    var d = new Date(Date.UTC(+p[0], +p[1]-1, +p[2]));
+    d.setUTCDate(d.getUTCDate() - dias);
+    return d.toISOString().slice(0,10);
+  }
+
+  function atrasados(periodo){
+    var lim = null;
+    if(periodo === '7')  lim = dataMenos(TODAY, 7);
+    if(periodo === '30') lim = dataMenos(TODAY, 30);
+    return DADOS.filter(function(r){
+      var e = (r.embarque || '').slice(0,10);
+      if(!e || e >= TODAY) return false;
+      if(lim && e < lim) return false;
+      return true;
+    });
+  }
+
+  function contar(lista, campo, rotuloVazio){
+    var m = {};
+    lista.forEach(function(r){
+      var k = (r[campo] || '').trim() || rotuloVazio;
+      m[k] = (m[k] || 0) + 1;
+    });
+    return Object.keys(m).map(function(k){return {label:k, val:m[k]};})
+            .sort(function(a,b){return b.val - a.val;});
+  }
+
+  function corMotivo(nome){
+    var n = (nome||'').toUpperCase();
+    if(n.indexOf('TRANSPORTE') >= 0) return 'var(--red)';
+    if(n.indexOf('EXPEDI')     >= 0) return 'var(--amber)';
+    if(n.indexOf('PRODUTO')    >= 0) return 'var(--blue)';
+    if(n.indexOf('SEM ')       >= 0) return 'var(--hint)';
+    return 'var(--teal)';
+  }
+
+  function barras(elId, itens, total, cor){
+    var el = document.getElementById(elId);
+    if(!itens.length){ el.innerHTML = '<div class="empty">Sem dados no período</div>'; return; }
+    var topo = itens[0].val;
+    el.innerHTML = itens.map(function(it){
+      var pct = topo ? Math.round(it.val/topo*100) : 0;
+      var perc = total ? Math.round(it.val/total*100) : 0;
+      var c = (typeof cor === 'function') ? cor(it.label) : cor;
+      return '<div class="row">'
+        + '<div class="rl" title="'+it.label+'">'+it.label+'</div>'
+        + '<div class="track"><div class="fill" style="width:'+pct+'%;background:'+c+'"></div></div>'
+        + '<div class="rv">'+it.val+' &middot; '+perc+'%</div>'
+        + '</div>';
+    }).join('');
+  }
+
+  function porDia(lista){
+    var m = {};
+    lista.forEach(function(r){
+      var e = (r.embarque || '').slice(0,10);
+      if(e) m[e] = (m[e] || 0) + 1;
+    });
+    var dias = Object.keys(m).sort();
+    if(dias.length > 30) dias = dias.slice(dias.length - 30);
+    return dias.map(function(d){return {date:d, val:m[d]};});
+  }
+
+  function renderDias(serie){
+    var el = document.getElementById('pDia');
+    if(!serie.length){ el.innerHTML = '<div class="empty">Sem atrasos no período</div>'; return; }
+    var max = serie.reduce(function(a,b){return Math.max(a,b.val);}, 0);
+    el.innerHTML = serie.map(function(s){
+      var h = max ? Math.round(s.val/max*150) : 0;
+      var dd = s.date.slice(8,10)+'/'+s.date.slice(5,7);
+      var cls = (s.val === max) ? 'col pk' : 'col';
+      return '<div class="'+cls+'" title="'+dd+': '+s.val+' atrasos">'
+        + '<div class="cv">'+s.val+'</div>'
+        + '<div class="cb" style="height:'+h+'px"></div>'
+        + '<div class="cd">'+dd+'</div>'
+        + '</div>';
+    }).join('');
+  }
+
+  function topo(itens){ return itens.length ? itens[0] : {label:'—', val:0}; }
+
+  function kpiCard(lab, body){ return '<div class="kpi"><div class="lab">'+lab+'</div>'+body+'</div>'; }
+
+  function kpis(lista){
+    var mot = contar(lista, 'motivo_atraso', 'Sem motivo');
+    var fab = contar(lista, 'origem', 'Sem origem');
+    var resp = contar(lista, 'programador', 'Sem responsável');
+    var serie = porDia(lista);
+    var pico = serie.reduce(function(a,b){return b.val > a.val ? b : a;}, {date:'', val:0});
+    var picoTxt = pico.date ? (pico.date.slice(8,10)+'/'+pico.date.slice(5,7)) : '—';
+    var tMot = topo(mot), tFab = topo(fab), tResp = topo(resp);
+    var pm = lista.length ? Math.round(tMot.val/lista.length*100) : 0;
+    document.getElementById('kpis').innerHTML =
+      kpiCard('Total atrasados', '<div class="big">'+lista.length+'</div>')
+    + kpiCard('Motivo nº 1', '<div class="name">'+tMot.label+'</div><div class="sub">'+tMot.val+' &middot; '+pm+'%</div>')
+    + kpiCard('Fábrica nº 1', '<div class="name">'+tFab.label+'</div><div class="sub">'+tFab.val+' cargas</div>')
+    + kpiCard('Responsável nº 1', '<div class="name">'+tResp.label+'</div><div class="sub">'+tResp.val+' atrasos</div>')
+    + kpiCard('Dia pico', '<div class="name">'+picoTxt+'</div><div class="sub">'+pico.val+' atrasos</div>');
+  }
+
+  function render(periodo){
+    var lista = atrasados(periodo);
+    kpis(lista);
+    barras('pMotivo', contar(lista, 'motivo_atraso', 'Sem motivo'), lista.length, corMotivo);
+    barras('pFab',    contar(lista, 'origem', 'Sem origem'),        lista.length, 'var(--teal)');
+    barras('pResp',   contar(lista, 'programador', 'Sem responsável'), lista.length, 'var(--amber)');
+    renderDias(porDia(lista));
+    document.getElementById('meta').innerHTML =
+      'STATUS AB: '+(STATUS_AB_DATA||'—')+'<br>BBOG: '+(BBOG_DATA||'—');
+    document.getElementById('foot').textContent =
+      DADOS.length + ' SPEs carregadas  ·  próxima atualização: ' + (NEXT_UPDATE || '—');
+  }
+
+  function erro(msg){
+    var a = document.getElementById('aviso');
+    a.style.display = 'block';
+    a.textContent = msg;
+    document.getElementById('meta').textContent = '';
+  }
+
+  function carregar(){
+    fetch('dashboard.html?_=' + Date.now(), {cache:'no-store'})
+      .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); })
+      .then(function(txt){
+        var mRaw = txt.match(/let RAW=([\s\S]*?);\s*let TODAY=/);
+        if(!mRaw) throw new Error('bloco de dados nao encontrado');
+        DADOS = JSON.parse(mRaw[1]);
+        var mT = txt.match(/let TODAY='([^']*)'/);  if(mT) TODAY = mT[1];
+        var mS = txt.match(/STATUS_AB_DATA='([^']*)'/); if(mS) STATUS_AB_DATA = mS[1];
+        var mB = txt.match(/BBOG_DATA='([^']*)'/);      if(mB) BBOG_DATA = mB[1];
+        var mN = txt.match(/NEXT_UPDATE='([^']*)'/);     if(mN) NEXT_UPDATE = mN[1];
+        var ativo = document.querySelector('.periodo button.on');
+        render(ativo ? ativo.getAttribute('data-p') : 'tudo');
+      })
+      .catch(function(e){
+        erro('Não consegui ler os dados do dashboard.html ('+e.message+'). '
+           + 'Abra esta página pelo botão do painel (servida pelo servidor), não direto do arquivo.');
+      });
+  }
+
+  document.getElementById('periodo').addEventListener('click', function(ev){
+    var b = ev.target.closest('button'); if(!b) return;
+    [].forEach.call(this.querySelectorAll('button'), function(x){x.classList.remove('on');});
+    b.classList.add('on');
+    render(b.getAttribute('data-p'));
+  });
+
+  carregar();
+  setInterval(carregar, 5 * 60 * 1000);
+})();
+</script>
+</body>
+</html>

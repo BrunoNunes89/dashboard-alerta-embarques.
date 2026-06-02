@@ -1,0 +1,1785 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ALERTA · EMBARQUES</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0d0e12;--bg2:#13151c;--bg3:#1a1d28;--border:#252837;
+  --text:#e4e6f0;--muted:#6b7094;
+  --um:#ff3b5c;--u:#ff8c00;--c:#f5c518;--e:#3ddc84;--acc:#4f8ef7;
+  --fm:'JetBrains Mono',monospace;--fu:'Space Grotesk',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{background:var(--bg);color:var(--text);font-family:var(--fu);font-size:13px;}
+
+/* TOPBAR */
+#topbar{display:flex;align-items:center;justify-content:space-between;background:#0b0c10;border-bottom:1px solid var(--border);padding:0 14px;height:44px;position:sticky;top:0;z-index:200;}
+.brand{display:flex;align-items:center;gap:7px;font-family:var(--fm);font-weight:700;font-size:12px;letter-spacing:2px;}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--um);animation:pulse 1.4s infinite;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.tmeta{display:flex;gap:14px;align-items:center;font-size:11px;color:var(--muted);}
+.tmeta span b{color:var(--text);}
+.clock{font-family:var(--fm);font-size:14px;font-weight:600;}
+
+/* COLOR PICKER - discreto no topo direito */
+#theme-wrap{display:flex;align-items:center;gap:6px;margin-left:14px;}
+#theme-wrap span{font-size:9px;color:var(--muted);letter-spacing:.5px;}
+.theme-dot{width:13px;height:13px;border-radius:50%;cursor:pointer;border:1.5px solid transparent;transition:border-color .15s;}
+.theme-dot:hover,.theme-dot.tactive{border-color:#fff;}
+#bg-custom{width:16px;height:16px;border-radius:50%;border:1px solid var(--border);cursor:pointer;background:transparent;padding:0;}
+
+/* FILTERS 2 rows */
+#filters-wrap{background:var(--bg2);border-bottom:1px solid var(--border);}
+#filters-row1,#filters-row2{padding:7px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+#filters-row1{border-bottom:1px solid var(--border);}
+.fl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.9px;white-space:nowrap;}
+.chip-row{display:flex;gap:5px;flex-wrap:wrap;align-items:center;}
+.chip{padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;cursor:pointer;border:1.5px solid transparent;transition:all .13s;text-transform:uppercase;user-select:none;}
+.chip.all{background:var(--acc);color:#fff;border-color:var(--acc);}
+.chip.um{color:var(--um);border-color:var(--um);}.chip.um.active{background:var(--um);color:#fff;}
+.chip.u {color:var(--u);border-color:var(--u);} .chip.u.active{background:var(--u);color:#fff;}
+.chip.c {color:var(--c);border-color:var(--c);} .chip.c.active{background:var(--c);color:#111;}
+.chip.e {color:var(--e);border-color:var(--e);} .chip.e.active{background:var(--e);color:#111;}
+.sep{width:1px;height:20px;background:var(--border);}
+.ddwrap{position:relative;}
+.ddbtn{padding:4px 26px 4px 9px;border-radius:6px;background:var(--bg3);border:1px solid var(--border);color:var(--text);font-family:var(--fu);font-size:11px;cursor:pointer;min-width:140px;text-align:left;position:relative;}
+.ddBtn::after,.ddBtn::after{content:'▾';position:absolute;right:7px;top:50%;transform:translateY(-50%);color:var(--muted);}
+.ddBtn{position:relative;}.ddBtn::after{content:'▾';position:absolute;right:7px;top:50%;transform:translateY(-50%);color:var(--muted);}
+#destino-btn::after,#ravex-btn::after{content:'▾';position:absolute;right:7px;top:50%;transform:translateY(-50%);color:var(--muted);}
+.dd{position:absolute;top:calc(100% + 3px);left:0;background:var(--bg3);border:1px solid var(--border);border-radius:8px;min-width:200px;z-index:400;display:none;max-height:250px;overflow-y:auto;box-shadow:0 8px 24px rgba(0,0,0,.6);}
+.dd.open{display:block;}
+.dd-item{padding:5px 11px;font-size:11px;cursor:pointer;display:flex;align-items:center;gap:7px;}
+.dd-item:hover{background:rgba(79,142,247,.12);}
+.dd-item input{accent-color:var(--acc);}
+.clr{background:none;border:none;color:var(--muted);cursor:pointer;font-size:11px;padding:3px 6px;border-radius:4px;border:1px solid var(--border);}
+.clr:hover{color:var(--um);border-color:var(--um);}
+
+/* MAIN */
+#main{padding:12px 14px;}
+
+/* KPI SECTION — card + mini motivos abaixo */
+#kpi-section{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;}
+.kpi-col{display:flex;flex-direction:column;gap:5px;flex:1;min-width:130px;}
+.kpi{background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:10px 13px;cursor:pointer;transition:border-color .15s;}
+.kpi:hover{border-color:var(--acc);}
+.kpi.kactive{border-width:2px;}
+.kpi.kactive.um{border-color:var(--um);}.kpi.kactive.u{border-color:var(--u);}
+.kpi.kactive.c{border-color:var(--c);}.kpi.kactive.e{border-color:var(--e);}
+.kpi-lbl{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:3px;}
+.kpi-val{font-family:var(--fm);font-size:24px;font-weight:700;line-height:1;}
+.kpi-sub{font-size:9px;color:var(--muted);margin-top:2px;}
+.kpi-detail{display:flex;gap:8px;margin-top:4px;}
+.kd-atras{font-size:10px;font-weight:700;color:var(--um);cursor:pointer;}.kd-atras:hover{text-decoration:underline;}
+.kd-hoje{font-size:10px;font-weight:700;color:var(--acc);cursor:pointer;}.kd-hoje:hover{text-decoration:underline;}
+.kpi.um .kpi-val{color:var(--um);}.kpi.u .kpi-val{color:var(--u);}
+.kpi.c .kpi-val{color:var(--c);}.kpi.e .kpi-val{color:var(--e);}
+.kpi.t .kpi-val{color:var(--acc);}
+/* mini motivo chips abaixo do KPI */
+.kpi-motivos{display:flex;flex-direction:column;gap:3px;}
+.kpi-mot-chip{background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:4px 8px;cursor:pointer;transition:border-color .13s;display:flex;justify-content:space-between;align-items:center;}
+.kpi-mot-chip:hover{border-color:var(--acc);}
+.kpi-mot-chip.kmactive{border-color:var(--acc);background:rgba(79,142,247,.1);}
+.kpi-mot-chip.um-border{border-color:rgba(255,59,92,.3);}
+.kpi-mot-chip.u-border{border-color:rgba(255,140,0,.3);}
+.kpi-mot-chip.c-border{border-color:rgba(245,197,24,.3);}
+.kpi-mot-chip.e-border{border-color:rgba(61,220,132,.3);}
+.kmc-name{font-size:9px;color:var(--muted);flex:1;white-space:normal;word-break:break-word;line-height:1.3;}
+.kmc-cnt{font-family:var(--fm);font-size:10px;font-weight:700;color:var(--text);margin-left:5px;}
+
+/* RAVEX inline abaixo da criticidade */
+#ravex-inline{background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:10px 13px;margin-bottom:12px;}
+.ravex-inline-grid{display:flex;gap:7px;flex-wrap:wrap;margin-top:6px;}
+.ri-chip{padding:5px 10px;border-radius:7px;border:1.5px solid var(--border);cursor:pointer;background:var(--bg3);transition:all .13s;display:flex;flex-direction:column;align-items:flex-start;}
+.ri-chip:hover{border-color:var(--acc);}
+.ri-chip.riactive{border-color:var(--acc);background:rgba(79,142,247,.1);}
+.ri-name{font-size:9px;color:var(--muted);margin-bottom:1px;}
+.ri-cnt{font-family:var(--fm);font-size:14px;font-weight:700;color:var(--acc);}
+
+/* UNIDADES */
+#unidades-grid{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:12px;}
+.uni-card{background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:10px 12px;min-width:190px;flex:1;cursor:pointer;transition:border-color .15s;}
+.uni-card:hover{border-color:var(--acc);}
+.uni-card.uactive{border-color:var(--acc);border-width:2px;}
+.uni-name{font-size:9px;font-weight:700;color:var(--text);margin-bottom:2px;line-height:1.3;}
+.uni-count{font-family:var(--fm);font-size:20px;font-weight:700;color:var(--um);line-height:1;}
+.uni-count-lbl{font-size:8px;color:var(--muted);}
+.uni-motivos{margin-top:6px;display:flex;flex-direction:column;gap:3px;}
+.uni-motivo-row{display:flex;align-items:center;gap:4px;}
+.uni-motivo-name{font-size:9px;color:var(--muted);flex:1;min-width:0;white-space:normal;word-break:break-word;line-height:1.25;}
+.splitbar{height:3px;border-radius:2px;overflow:hidden;display:flex;width:70px;flex-shrink:0;background:var(--border);}
+.sb-atr{background:var(--um);height:100%;}
+.sb-hj{background:var(--acc);height:100%;}
+.uni-cnt-wrap{display:flex;gap:3px;min-width:50px;justify-content:flex-end;}
+.cnt-atr{color:var(--um);font-size:8px;font-weight:700;font-family:var(--fm);}
+.cnt-hj{color:var(--acc);font-size:8px;font-weight:700;font-family:var(--fm);}
+.cnt-tot{color:var(--muted);font-size:9px;font-family:var(--fm);}
+
+/* RANKING */
+.panel{background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:12px;margin-bottom:12px;}
+.ptitle{font-size:9px;text-transform:uppercase;letter-spacing:1.4px;color:var(--muted);margin-bottom:10px;display:flex;align-items:center;gap:5px;}
+.ptitle::before{content:'';display:inline-block;width:2px;height:10px;border-radius:2px;background:var(--acc);}
+#ranking-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;}
+.prog-card{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 11px;cursor:pointer;transition:border-color .15s;}
+.prog-card:hover{border-color:var(--acc);}
+.prog-card.pactive{border-color:var(--acc);border-width:2px;}
+.pc-name{font-size:11px;font-weight:700;color:var(--text);}
+.pc-tags{display:flex;gap:4px;margin:5px 0 3px;flex-wrap:wrap;}
+.pc-tag{padding:2px 6px;border-radius:9px;font-size:9px;font-weight:700;font-family:var(--fm);cursor:pointer;}
+.pc-tag:hover{opacity:.75;}
+.pc-tag.um{background:rgba(255,59,92,.15);color:var(--um);border:1px solid rgba(255,59,92,.3);}
+.pc-tag.u {background:rgba(255,140,0,.15);color:var(--u);border:1px solid rgba(255,140,0,.3);}
+.pc-tag.c {background:rgba(245,197,24,.15);color:var(--c);border:1px solid rgba(245,197,24,.3);}
+.pc-tag.e {background:rgba(61,220,132,.15);color:var(--e);border:1px solid rgba(61,220,132,.3);}
+.pc-bar-wrap{height:2px;background:var(--border);border-radius:2px;overflow:hidden;}
+.pc-bar{height:100%;background:linear-gradient(90deg,var(--um),var(--acc));}
+.pc-bottom{display:flex;justify-content:space-between;align-items:center;margin-top:4px;}
+.pc-total{font-size:9px;color:var(--muted);font-family:var(--fm);}
+.pc-atraso{font-size:9px;color:var(--um);font-weight:700;}
+.pc-hoje{font-size:9px;color:var(--acc);font-weight:700;}
+
+/* VISÃO COMPLETA */
+#visao{margin-top:12px;}
+.v-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px;}
+.v-title{font-size:9px;text-transform:uppercase;letter-spacing:2px;color:var(--muted);display:flex;align-items:center;gap:5px;}
+.v-title::before{content:'';display:inline-block;width:2px;height:10px;border-radius:2px;background:var(--um);}
+.v-count{font-size:10px;color:var(--muted);font-family:var(--fm);}
+#search-bar{width:100%;padding:6px 11px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:var(--fu);font-size:11px;margin-bottom:7px;outline:none;transition:border-color .2s;}
+#search-bar:focus{border-color:var(--acc);}
+#search-bar::placeholder{color:var(--muted);}
+.table-wrap{overflow-x:auto;border-radius:7px;border:1px solid var(--border);}
+table{width:100%;border-collapse:collapse;font-size:11px;}
+thead tr{background:var(--bg3);}
+th{padding:5px 8px;text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);font-weight:600;white-space:nowrap;border-bottom:1px solid var(--border);cursor:pointer;user-select:none;}
+th:hover{color:var(--text);}
+th.sorted .sa{color:var(--acc);opacity:1;}
+.sa{margin-left:3px;opacity:.3;font-size:8px;}
+tbody tr{border-bottom:1px solid rgba(37,40,55,.5);transition:background .1s;}
+tbody tr:hover{background:rgba(79,142,247,.05);}
+tbody tr:last-child{border-bottom:none;}
+td{padding:4px 8px;vertical-align:middle;white-space:nowrap;max-width:170px;overflow:hidden;text-overflow:ellipsis;line-height:1.3;}
+.badge{display:inline-flex;align-items:center;padding:1px 6px;border-radius:8px;font-size:9px;font-weight:700;font-family:var(--fm);white-space:nowrap;}
+.badge.um{background:rgba(255,59,92,.18);color:var(--um);}
+.badge.u {background:rgba(255,140,0,.18);color:var(--u);}
+.badge.c {background:rgba(245,197,24,.18);color:var(--c);}
+.badge.e {background:rgba(61,220,132,.18);color:var(--e);}
+.rbadge{display:inline-flex;padding:1px 6px;border-radius:8px;font-size:9px;white-space:nowrap;}
+.r-fora{background:rgba(255,59,92,.14);color:var(--um);}
+.r-carg{background:rgba(245,197,24,.14);color:var(--c);}
+.r-coleta{background:rgba(255,140,0,.14);color:var(--u);}
+.r-destino{background:rgba(79,142,247,.14);color:var(--acc);}
+.r-outros{background:rgba(107,112,148,.14);color:var(--muted);}
+#pagination{display:flex;align-items:center;justify-content:space-between;padding:7px 0;}
+.pg-info{font-size:10px;color:var(--muted);}
+.pg-btns{display:flex;gap:3px;}
+.pgb{padding:3px 7px;border-radius:4px;background:var(--bg3);border:1px solid var(--border);color:var(--text);font-size:10px;cursor:pointer;transition:all .13s;}
+.pgb:hover,.pgb.active{background:var(--acc);border-color:var(--acc);color:#fff;}
+.pgb:disabled{opacity:.3;cursor:default;}
+
+/* MODAL */
+#modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:600;display:none;align-items:center;justify-content:center;}
+#modal-overlay.open{display:flex;}
+#modal{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:18px;width:560px;max-width:96vw;max-height:88vh;overflow-y:auto;}
+.modal-title{font-size:13px;font-weight:700;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;}
+.modal-close{background:none;border:none;color:var(--muted);cursor:pointer;font-size:18px;}.modal-close:hover{color:var(--um);}
+.send-row{display:flex;gap:7px;margin-bottom:9px;}
+.send-btn{flex:1;padding:7px;border-radius:7px;border:1.5px solid var(--border);background:var(--bg3);color:var(--text);font-family:var(--fu);font-size:11px;cursor:pointer;transition:all .13s;font-weight:600;}
+.send-btn:hover{border-color:var(--acc);}
+.send-btn.sbactive{border-color:var(--acc);background:rgba(79,142,247,.15);}
+.contact-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;max-height:260px;overflow-y:auto;}
+.contact-card{background:var(--bg3);border:1px solid var(--border);border-radius:7px;padding:7px 9px;cursor:pointer;transition:border-color .13s;}
+.contact-card:hover{border-color:var(--acc);}
+.contact-card.csel{border-color:var(--acc);background:rgba(79,142,247,.1);}
+.cc-role{font-size:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;}
+.cc-name{font-size:10px;font-weight:700;color:var(--text);margin:1px 0;}
+.cc-info{font-size:8px;color:var(--muted);}
+.modal-textarea{width:100%;min-height:70px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:var(--fu);font-size:11px;padding:7px;resize:vertical;outline:none;margin-bottom:8px;}
+.modal-textarea:focus{border-color:var(--acc);}
+.modal-send-final{width:100%;padding:8px;border-radius:7px;border:none;background:var(--acc);color:#fff;font-family:var(--fu);font-size:12px;font-weight:700;cursor:pointer;}.modal-send-final:hover{opacity:.85;}
+.other-input{width:100%;padding:6px 10px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:var(--fu);font-size:11px;outline:none;margin-bottom:7px;}
+.other-input:focus{border-color:var(--acc);}
+.modal-note{font-size:10px;color:var(--muted);margin-bottom:8px;padding:7px;background:var(--bg3);border-radius:6px;line-height:1.5;}
+
+::-webkit-scrollbar{width:5px;height:5px;}
+::-webkit-scrollbar-track{background:var(--bg2);}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div id="topbar">
+  <div class="brand"><span class="dot"></span> AB . ALP . MOTIVOS ATRASO</div><a href="acompanhamento.html" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;font:600 12px system-ui;color:#cfe0ff;background:#1d2b42;border:1px solid #33507d;border-radius:7px;padding:6px 12px;text-decoration:none;letter-spacing:.04em;margin-left:14px;">&#9650; Acompanhamento</a>
+  <div class="tmeta">
+    <span style="font-size:10px;color:var(--muted);">STATUS AB: 01/06/2026 14:16 | BBOG: 02/06/2026 11:20</span>
+    <span>Total: <b id="stat-total">–</b></span>
+    <span>Atrasados: <b id="stat-atrasados" style="color:var(--um)">–</b></span>
+    <span>Hoje: <b id="stat-hoje" style="color:var(--acc)">–</b></span>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px;">
+    <div id="theme-wrap">
+      <span>TEMA</span>
+      <div class="theme-dot tactive" style="background:#0d0e12" title="Escuro padrão" onclick="setTheme('#0d0e12','#13151c','#1a1d28','#252837','#e4e6f0')"></div>
+      <div class="theme-dot" style="background:#0a0f1e" title="Azul escuro" onclick="setTheme('#0a0f1e','#101828','#1a2540','#253060','#e4e6f0')"></div>
+      <div class="theme-dot" style="background:#0f1a0f" title="Verde escuro" onclick="setTheme('#0f1a0f','#141f14','#1c2a1c','#253525','#e4e6f0')"></div>
+      <div class="theme-dot" style="background:#1a1008" title="Marrom" onclick="setTheme('#1a1008','#221508','#2c1c0a','#3a2810','#e4e6f0')"></div>
+      <div class="theme-dot" style="background:#f0f2f5" title="Claro" onclick="setTheme('#f0f2f5','#ffffff','#f5f7fa','#dde1e9','#111827')"></div>
+      <input type="color" id="bg-custom" title="Cor personalizada" onchange="setCustomTheme(this.value)">
+    </div>
+    <div class="clock" id="clock">--:--:--</div>
+  </div>
+</div>
+
+<!-- FILTERS: Destino + RAVEX inline -->
+<div id="filters-wrap">
+  <div id="filters-row1">
+    <span class="fl">Destino</span>
+    <div class="ddwrap">
+      <button id="destino-btn" class="ddBtn" style="padding:4px 26px 4px 9px;border-radius:6px;background:var(--bg3);border:1px solid var(--border);color:var(--text);font-family:var(--fu);font-size:11px;cursor:pointer;min-width:140px;text-align:left;position:relative;" onclick="toggleDd('destino-dropdown')">Todos os destinos</button>
+      <div class="dd" id="destino-dropdown">
+        <div class="dd-item"><input type="checkbox" id="dd-all" checked onchange="toggleAllDest(this.checked)"><label for="dd-all" style="cursor:pointer;font-weight:600">Todos</label></div>
+        <div id="dd-items"></div>
+      </div>
+    </div>
+    <!-- chip-row oculto mantido para JS -->
+    <div class="chip-row" id="crit-chips" style="display:none;">
+      <span class="chip all" data-crit="TODOS" onclick="toggleCrit('TODOS',this)">Todos</span>
+      <span class="chip um" data-crit="URGENTE MAX" onclick="toggleCrit('URGENTE MAX',this)">Urgente Max</span>
+      <span class="chip u"  data-crit="URGENTE"    onclick="toggleCrit('URGENTE',this)">Urgente</span>
+      <span class="chip c"  data-crit="CRITICO"    onclick="toggleCrit('CRITICO',this)">Crítico</span>
+      <span class="chip e"  data-crit="ESTOQUE OK" onclick="toggleCrit('ESTOQUE OK',this)">Estoque OK</span>
+    </div>
+    <button class="clr" onclick="resetAll()">✕ Limpar filtros</button>
+  </div>
+  <!-- FILTERS ROW 2: RAVEX inline -->
+  <div id="filters-row2">
+    <span class="fl">Status Ravex</span>
+    <div id="ravex-filter-chips" style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;"></div>
+  </div>
+</div>
+
+<div id="main">
+
+<!-- ATRASADAS POR MOTIVO -->
+<!-- CRITICIDADE label -->
+<div style="font-size:9px;text-transform:uppercase;letter-spacing:1.4px;color:var(--muted);margin-bottom:6px;display:flex;align-items:center;gap:5px;">
+  <span style="display:inline-block;width:2px;height:10px;border-radius:2px;background:var(--acc)"></span>
+  Criticidade
+</div>
+<div id="kpi-section">
+  <div class="kpi-col">
+    <div class="kpi um" id="kpi-um" onclick="toggleKpi('URGENTE MAX',this)">
+      <div class="kpi-lbl">Urgente Max</div>
+      <div class="kpi-val" id="k-um">–</div>
+      <div class="kpi-sub">embarques</div>
+      <div class="kpi-detail">
+        <span class="kd-atras" id="kd-um-a" onclick="event.stopPropagation();applyKpiSub('URGENTE MAX','atr')">–atr</span>
+        <span class="kd-hoje"  id="kd-um-h" onclick="event.stopPropagation();applyKpiSub('URGENTE MAX','hj')">–hj</span>
+      </div>
+    </div>
+    <div class="kpi-motivos" id="km-um"></div>
+  </div>
+  <div class="kpi-col">
+    <div class="kpi u" id="kpi-u" onclick="toggleKpi('URGENTE',this)">
+      <div class="kpi-lbl">Urgente</div>
+      <div class="kpi-val" id="k-u">–</div>
+      <div class="kpi-sub">embarques</div>
+      <div class="kpi-detail">
+        <span class="kd-atras" id="kd-u-a" onclick="event.stopPropagation();applyKpiSub('URGENTE','atr')">–atr</span>
+        <span class="kd-hoje"  id="kd-u-h" onclick="event.stopPropagation();applyKpiSub('URGENTE','hj')">–hj</span>
+      </div>
+    </div>
+    <div class="kpi-motivos" id="km-u"></div>
+  </div>
+  <div class="kpi-col">
+    <div class="kpi c" id="kpi-c" onclick="toggleKpi('CRITICO',this)">
+      <div class="kpi-lbl">Crítico</div>
+      <div class="kpi-val" id="k-c">–</div>
+      <div class="kpi-sub">embarques</div>
+      <div class="kpi-detail">
+        <span class="kd-atras" id="kd-c-a" onclick="event.stopPropagation();applyKpiSub('CRITICO','atr')">–atr</span>
+        <span class="kd-hoje"  id="kd-c-h" onclick="event.stopPropagation();applyKpiSub('CRITICO','hj')">–hj</span>
+      </div>
+    </div>
+    <div class="kpi-motivos" id="km-c"></div>
+  </div>
+  <div class="kpi-col">
+    <div class="kpi e" id="kpi-e" onclick="toggleKpi('ESTOQUE OK',this)">
+      <div class="kpi-lbl">Estoque OK</div>
+      <div class="kpi-val" id="k-e">–</div>
+      <div class="kpi-sub">embarques</div>
+      <div class="kpi-detail">
+        <span class="kd-atras" id="kd-e-a" onclick="event.stopPropagation();applyKpiSub('ESTOQUE OK','atr')">–atr</span>
+        <span class="kd-hoje"  id="kd-e-h" onclick="event.stopPropagation();applyKpiSub('ESTOQUE OK','hj')">–hj</span>
+      </div>
+    </div>
+    <div class="kpi-motivos" id="km-e"></div>
+  </div>
+  <div class="kpi-col">
+    <div class="kpi t">
+      <div class="kpi-lbl">Total</div>
+      <div class="kpi-val" id="k-t">–</div>
+      <div class="kpi-sub">embarques</div>
+      <div class="kpi-detail">
+        <span class="kd-atras" id="kd-t-a" onclick="applyKpiSub('ALL','atr')" style="cursor:pointer;">–atr</span>
+        <span class="kd-hoje"  id="kd-t-h" onclick="applyKpiSub('ALL','hj')" style="cursor:pointer;">–hj</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ATRASADAS POR MOTIVO - após KPI -->
+<div id="atr-motivo-section" style="background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:10px 14px;margin-bottom:12px;">
+  <div style="font-size:9px;text-transform:uppercase;letter-spacing:1.2px;color:var(--um);font-weight:700;margin-bottom:8px;display:flex;align-items:center;gap:5px;">
+    <span style="display:inline-block;width:2px;height:10px;border-radius:2px;background:var(--um)"></span>
+    ⛔ Atrasadas — Motivo × Quantidade
+    <span id="atr-total-badge" style="font-family:var(--fm);font-size:11px;color:var(--um);margin-left:4px;"></span>
+  </div>
+  <div id="atr-motivo-cols" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
+</div>
+
+<!-- UNIDADES -->
+<div style="margin-bottom:5px;font-size:9px;text-transform:uppercase;letter-spacing:1.4px;color:var(--muted);display:flex;align-items:center;gap:5px;"><span style="display:inline-block;width:2px;height:10px;border-radius:2px;background:var(--acc)"></span>Unidades (Origem)</div>
+<div id="unidades-grid"></div>
+
+<!-- RANKING -->
+<div class="panel">
+  <div class="ptitle">Ranking por Responsável (Programador)</div>
+  <div id="ranking-grid"></div>
+</div>
+
+<!-- VISÃO COMPLETA -->
+<div id="visao">
+  <div class="v-header">
+    <div class="v-title">SPES — VISÃO COMPLETA</div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <span class="v-count" id="v-count">0 SPEs</span>
+      <button id="btn-so-atr" onclick="toggleSoAtrasadas()" style="padding:4px 11px;border-radius:6px;border:1px solid var(--um);background:rgba(255,59,92,.15);color:var(--um);font-size:11px;cursor:pointer;font-family:var(--fu);font-weight:600;">⛔ Só atrasadas</button>
+      <button onclick="openSendModal()" style="padding:4px 11px;border-radius:6px;border:1px solid var(--acc);background:transparent;color:var(--acc);font-size:11px;cursor:pointer;font-family:var(--fu);font-weight:600;">📤 Enviar</button>
+    </div>
+  </div>
+  <input type="text" id="search-bar" placeholder="🔍 Buscar SPE, origem, destino, transportadora, status..." oninput="onSearch()">
+  <div class="table-wrap" id="table-snap">
+    <table>
+      <thead><tr>
+        <th onclick="sortBy('programador')">Programador<span class="sa">⇅</span></th>
+        <th onclick="sortBy('criticidade')">Crit.<span class="sa">⇅</span></th>
+        <th onclick="sortBy('spe')">SPE<span class="sa">⇅</span></th>
+        <th onclick="sortBy('ravex')">Ravex<span class="sa">⇅</span></th>
+        <th onclick="sortBy('origem')">Origem<span class="sa">⇅</span></th>
+        <th onclick="sortBy('destino')">Destino<span class="sa">⇅</span></th>
+        <th onclick="sortBy('embarque')">Embarque<span class="sa">⇅</span></th>
+        <th onclick="sortBy('status_fabrica')">St. Fábrica<span class="sa">⇅</span></th>
+        <th onclick="sortBy('motivo_atraso')">Motivo<span class="sa">⇅</span></th>
+        <th onclick="sortBy('transporte')">Transportadora<span class="sa">⇅</span></th>
+        <th>OBS</th>
+      </tr></thead>
+      <tbody id="tbl-body"></tbody>
+    </table>
+  </div>
+  <div id="pagination">
+    <span class="pg-info" id="pg-info">–</span>
+    <div class="pg-btns" id="pg-btns"></div>
+  </div>
+</div>
+</div><!-- /main -->
+
+<!-- SEND MODAL -->
+<div id="modal-overlay" onclick="if(event.target===this)closeSendModal()">
+<div id="modal">
+  <div class="modal-title"><span>📤 Enviar Relatório</span><button class="modal-close" onclick="closeSendModal()">✕</button></div>
+
+  <div style="font-size:10px;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.8px;">Canal</div>
+  <div class="send-row">
+    <button class="send-btn sbactive" id="sbwa" onclick="setSendType('whatsapp')">💬 WhatsApp</button>
+    <button class="send-btn" id="sbem" onclick="setSendType('email')">📧 E-mail</button>
+  </div>
+
+  <div style="font-size:10px;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.8px;">Destinatário</div>
+  <div class="send-row" style="margin-bottom:8px;">
+    <button class="send-btn sbactive" id="dst-resp" onclick="setDstType('resp')">👤 Responsável</button>
+    <button class="send-btn" id="dst-outro" onclick="setDstType('outro')">✏️ Outro</button>
+  </div>
+
+  <div id="contact-grid-wrap">
+    <div class="contact-grid" id="contact-grid"></div>
+  </div>
+  <div id="outro-wrap" style="display:none;">
+    <input class="other-input" id="outro-wa" placeholder="WhatsApp: 5511999999999 (somente números)" style="display:none;">
+    <input class="other-input" id="outro-em" placeholder="E-mail do destinatário" style="display:none;">
+  </div>
+
+  <div class="modal-note" id="modal-note">
+    💡 <b>WhatsApp:</b> Será gerado um arquivo Excel e uma imagem da tabela. O WhatsApp Web abre com a mensagem — você anexa os arquivos manualmente (já baixados automaticamente).<br>
+    Para envio direto de arquivos pelo WhatsApp não é possível via browser por segurança.
+  </div>
+
+  <div style="font-size:10px;color:var(--muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:.8px;">Mensagem</div>
+  <textarea class="modal-textarea" id="msg-text"></textarea>
+
+  <button class="modal-send-final" onclick="sendFinal()">📎 Baixar Excel + Imagem e Abrir →</button>
+</div>
+</div>
+
+<script>
+// BLOCO_DASHBOARD_VARS_INICIO
+let RAW=[{"programador":"JURACI FERREIRA/ ROGERIO","criticidade":"URGENTE","origem":"SP ANHANGUERA - CD (30/892)","destino":"DUQUE DE CAXIAS","spe":"33287298","ravex":"","km":"Sem sinal","status_fabrica":"AG EMBARQUE","embarque":"2026-05-25","motivo_atraso":"ATRASO DE EXPEDIÇÃO","obs":"","transporte":""},{"programador":"JURACI FERREIRA/ ROGERIO","criticidade":"URGENTE","origem":"SP ANHANGUERA - CD (30/892)","destino":"CABO DE SANTO AGOSTINHO","spe":"33287292","ravex":"","km":"Sem sinal","status_fabrica":"EM CONTRATAÇÃO","embarque":"2026-05-25","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"FILIPE GODOI","criticidade":"URGENTE","origem":"MONTENEGRO - CD (30/333)","destino":"ITAJAI","spe":"33267375","ravex":"","km":"Sem sinal","status_fabrica":"AG EMBARQUE","embarque":"2026-05-26","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"FILIPE GODOI","criticidade":"ESTOQUE OK","origem":"CAXIAS DO SUL - AB. PERUS.(30/658)","destino":"RIBEIRÃO DAS NEVES","spe":"33249534","ravex":"","km":"Sem sinal","status_fabrica":"CHEGA DIA 04/06","embarque":"2026-05-26","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"GIZELE/ TATIANA","criticidade":"URGENTE MAX","origem":"DOURADOS - SUINOS/IND. (30/228)","destino":"CAMPO GRANDE","spe":"33286043","ravex":"","km":"Sem sinal","status_fabrica":"BATE E VOLTA","embarque":"2026-05-27","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"JURACI FERREIRA/ ROGERIO","criticidade":"URGENTE","origem":"SP ANHANGUERA - CD (30/892)","destino":"DUQUE DE CAXIAS/VILA VELHA","spe":"33319359","ravex":"","km":"Sem sinal","status_fabrica":"AG EMBARQUE","embarque":"2026-05-27","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"GIZELE/ TATIANA","criticidade":"ESTOQUE OK","origem":"DOURADOS - SUINOS/IND. (30/228)","destino":"CABO DE SANTO AGOSTINHO","spe":"33320790","ravex":"","km":"Sem sinal","status_fabrica":"CHEGA DIA 02/06","embarque":"2026-05-27","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"PEDRO MATIAS/RENAN","criticidade":"URGENTE","origem":"ROLANDIA - AB. AVES.(30/704)","destino":"RIBEIRÃO DAS NEVES/UBERLÂNDIA","spe":"33319048","ravex":"","km":"Sem sinal","status_fabrica":"CHEGA DIA 02/06 AS 10:00","embarque":"2026-05-27","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"JOEL FREIRE","criticidade":"URGENTE","origem":"GASPAR - FAB. MARGARINA.(30/4000)","destino":"ITAJAI","spe":"33331295","ravex":"","km":"Sem sinal","status_fabrica":"AG EMBARQUE","embarque":"2026-05-28","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"DAVID/ ELENILDO","criticidade":"ESTOQUE OK","origem":"ITAJAI - ARMAZEM (30/570)","destino":"ANHANGUERA","spe":"33328942","ravex":"","km":"Sem sinal","status_fabrica":"EM CONTRATAÇÃO","embarque":"2026-05-28","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"PEDRO MATIAS/RENAN","criticidade":"URGENTE","origem":"ROLANDIA - AB. AVES.(30/704)","destino":"ANHANGUERA","spe":"33332435","ravex":"","km":"Sem sinal","status_fabrica":"EM CONTRATAÇÃO","embarque":"2026-05-28","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"PEDRO MATIAS/RENAN","criticidade":"URGENTE","origem":"ROLANDIA - AB. AVES.(30/704)","destino":"ANHANGUERA","spe":"33332440","ravex":"","km":"Sem sinal","status_fabrica":"EM CONTRATAÇÃO","embarque":"2026-05-28","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"GIZELE/ TATIANA","criticidade":"URGENTE MAX","origem":"DOURADOS - SUINOS/IND. (30/228)","destino":"CAMPO GRANDE","spe":"33320774","ravex":"","km":"Sem sinal","status_fabrica":"BATE E VOLTA","embarque":"2026-05-28","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"GIZELE/ TATIANA","criticidade":"URGENTE MAX","origem":"DOURADOS - SUINOS/IND. (30/228)","destino":"GOIÂNIA","spe":"33330733","ravex":"","km":"Sem sinal","status_fabrica":"AG EMBARQUE","embarque":"2026-05-28","motivo_atraso":"ATRASO DE EXPEDIÇÃO","obs":"","transporte":""},{"programador":"GIZELE/ TATIANA","criticidade":"ESTOQUE OK","origem":"DOURADOS - SUINOS/IND. (30/228)","destino":"AQUIRAZ","spe":"33320780","ravex":"","km":"Sem sinal","status_fabrica":"CHEGA DIA 02/06","embarque":"2026-05-28","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"PEDRO MATIAS/RENAN","criticidade":"URGENTE","origem":"ROLANDIA - AB. AVES.(30/704)","destino":"ANHANGUERA/CAMPINAS","spe":"33332464","ravex":"","km":"Sem sinal","status_fabrica":"AG EMBARQUE","embarque":"2026-05-28","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"JURACI FERREIRA/ ROGERIO","criticidade":"URGENTE","origem":"SAO PAULO - FAB. MARGARINA.(30/4001)","destino":"GOIÂNIA","spe":"33329658","ravex":"","km":"Sem sinal","status_fabrica":"CHEGA AS 15:00","embarque":"2026-05-28","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"JOEL FREIRE","criticidade":"URGENTE","origem":"GASPAR - FAB. MARGARINA.(30/4000)","destino":"VILA VELHA","spe":"33333814","ravex":"","km":"Sem sinal","status_fabrica":"AG EMBARQUE","embarque":"2026-05-29","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"JURACI FERREIRA/ ROGERIO","criticidade":"URGENTE","origem":"JAGUARIUNA - IND. (30/637)","destino":"BEBEDOURO","spe":"33319412","ravex":"","km":"Sem sinal","status_fabrica":"CHEGA AS 16:00","embarque":"2026-05-29","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"JURACI FERREIRA/ ROGERIO","criticidade":"URGENTE","origem":"RIO GRANDE DA SERRA - MASSAS.(30/385)","destino":"ANHANGUERA/BEBEDOURO","spe":"33307585","ravex":"","km":"Sem sinal","status_fabrica":"EM CONTRATAÇÃO","embarque":"2026-05-29","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"PEDRO MATIAS/RENAN","criticidade":"CRITICO","origem":"ROLANDIA - AB. AVES.(30/704)","destino":"ANHANGUERA","spe":"33339639","ravex":"","km":"Sem sinal","status_fabrica":"EM CONTRATAÇÃO","embarque":"2026-05-29","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"PEDRO MATIAS/RENAN","criticidade":"CRITICO","origem":"ROLANDIA - AB. AVES.(30/704)","destino":"ANHANGUERA","spe":"33342878","ravex":"","km":"Sem sinal","status_fabrica":"CHEGA AS 12:00","embarque":"2026-05-29","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"PEDRO MATIAS/RENAN","criticidade":"URGENTE","origem":"ROLANDIA - AB. AVES.(30/704)","destino":"CAMPINAS","spe":"33342876","ravex":"","km":"Sem sinal","status_fabrica":"EM CONTRATAÇÃO","embarque":"2026-05-29","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"PEDRO MATIAS/RENAN","criticidade":"ESTOQUE OK","origem":"ROLANDIA - AB. AVES.(30/704)","destino":"ANHANGUERA","spe":"33343445","ravex":"","km":"Sem sinal","status_fabrica":"EM CONTRATAÇÃO","embarque":"2026-05-29","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"JURACI FERREIRA/ ROGERIO","criticidade":"URGENTE","origem":"SAO PAULO - FAB. MARGARINA.(30/4001)","destino":"DUQUE DE CAXIAS","spe":"33333813","ravex":"","km":"Sem sinal","status_fabrica":"CHEGA AS 15:00","embarque":"2026-05-29","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"GIZELE/ TATIANA","criticidade":"URGENTE MAX","origem":"DOURADOS - SUINOS/IND. (30/228)","destino":"CAMPO GRANDE","spe":"33228588","ravex":"","km":"Sem sinal","status_fabrica":"BATE E VOLTA","embarque":"2026-05-29","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"GIZELE/ TATIANA","criticidade":"URGENTE MAX","origem":"DOURADOS - SUINOS/IND. (30/228)","destino":"ANHANGUERA","spe":"33342311","ravex":"","km":"Sem sinal","status_fabrica":"AG EMBARQUE","embarque":"2026-05-29","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"DAVID/ ELENILDO","criticidade":"URGENTE","origem":"SEARA - SUINOS/IND..(30/130)","destino":"DUQUE DE CAXIAS","spe":"33340972","ravex":"","km":"Sem sinal","status_fabrica":"AG PREVISÃO","embarque":"2026-05-29","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"JURACI FERREIRA/ ROGERIO","criticidade":"ESTOQUE OK","origem":"SP ANHANGUERA - CD (30/892)","destino":"RIBEIRÃO DAS NEVES","spe":"33340961","ravex":"","km":"Sem sinal","status_fabrica":"AG EMBARQUE","embarque":"2026-05-29","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"GIZELE/ TATIANA","criticidade":"ESTOQUE OK","origem":"DOURADOS - SUINOS/IND. (30/228)","destino":"AQUIRAZ","spe":"33330866","ravex":"","km":"Sem sinal","status_fabrica":"CHEGA DIA 02/05","embarque":"2026-05-29","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"JURACI FERREIRA/ ROGERIO","criticidade":"URGENTE","origem":"RIO GRANDE DA SERRA - MASSAS.(30/385)","destino":"DUQUE DE CAXIAS/VILA VELHA","spe":"33307581","ravex":"","km":"Sem sinal","status_fabrica":"CHEGA DIA 02/06","embarque":"2026-05-29","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"DAVID/ ELENILDO","criticidade":"ESTOQUE OK","origem":"SALTO VELOSO - IND. (30/909)","destino":"ANHANGUERA","spe":"33342728","ravex":"","km":"Sem sinal","status_fabrica":"EM CONTRATAÇÃO","embarque":"2026-05-29","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"JURACI FERREIRA/ ROGERIO","criticidade":"URGENTE","origem":"OSASCO - IND..(30/728)","destino":"CAMPINAS","spe":"33354549","ravex":"","km":"Sem sinal","status_fabrica":"CHEGA AS 15:00","embarque":"2026-05-30","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"JURACI FERREIRA/ ROGERIO","criticidade":"URGENTE","origem":"OSASCO - IND..(30/728)","destino":"DUQUE DE CAXIAS","spe":"33354551","ravex":"","km":"Sem sinal","status_fabrica":"EM CONTRATAÇÃO","embarque":"2026-05-30","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"JURACI FERREIRA/ ROGERIO","criticidade":"URGENTE","origem":"OSASCO - IND..(30/728)","destino":"CAMPINAS","spe":"33354544","ravex":"","km":"Sem sinal","status_fabrica":"EM CONTRATAÇÃO","embarque":"2026-05-30","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"DAVID/ ELENILDO","criticidade":"URGENTE MAX","origem":"SEARA - SUINOS/IND..(30/130)","destino":"CAMPO GRANDE/VARZEA GRANDE","spe":"33340065","ravex":"","km":"Sem sinal","status_fabrica":"EM CONTRATAÇÃO","embarque":"2026-05-30","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"DAVID/ ELENILDO","criticidade":"URGENTE","origem":"SEARA - SUINOS/IND..(30/130)","destino":"DUQUE DE CAXIAS","spe":"33340843","ravex":"","km":"Sem sinal","status_fabrica":"CHEGA AS 15:00","embarque":"2026-05-30","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"JURACI FERREIRA/ ROGERIO","criticidade":"URGENTE MAX","origem":"JAGUARIUNA - IND. (30/637)","destino":"UBERLÂNDIA","spe":"33350934","ravex":"","km":"Sem sinal","status_fabrica":"AG EMBARQUE","embarque":"2026-05-30","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"GIZELE/ TATIANA","criticidade":"ESTOQUE OK","origem":"DOURADOS - SUINOS/IND. (30/228)","destino":"CABO DE SANTO AGOSTINHO","spe":"33342299","ravex":"","km":"Sem sinal","status_fabrica":"CHEGA AS 17:00","embarque":"2026-05-30","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"GIZELE/ TATIANA","criticidade":"ESTOQUE OK","origem":"DOURADOS - SUINOS/IND. (30/228)","destino":"CABO DE SANTO AGOSTINHO","spe":"33342301","ravex":"","km":"Sem sinal","status_fabrica":"CHEGA DIA 03/06","embarque":"2026-05-30","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"FILIPE GODOI","criticidade":"URGENTE","origem":"MONTENEGRO - CD (30/333)","destino":"DUQUE DE CAXIAS","spe":"33351063","ravex":"","km":"Sem sinal","status_fabrica":"CHEGA AS 13:00","embarque":"2026-05-30","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""},{"programador":"DAVID/ ELENILDO","criticidade":"URGENTE MAX","origem":"SEARA - SUINOS/IND..(30/130)","destino":"ANHANGUERA","spe":"33344075","ravex":"","km":"Sem sinal","status_fabrica":"EM CONTRATAÇÃO","embarque":"2026-05-30","motivo_atraso":"ATRASO DE TRANSPORTE","obs":"","transporte":""}];
+let TODAY='2026-06-02';
+const STATUS_AB_DATA='01/06/2026 14:16';
+const BBOG_DATA='02/06/2026 11:20';
+const NEXT_UPDATE='02/06/2026 11:37';
+// BLOCO_DASHBOARD_VARS_FIM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// ── DATA ──────────────────────────────────────────────────────────────────────
+
+
+
+const CONTACTS=[{role:'Gerente Executivo',name:'Miguel Angelo Anzolin',email:'miguel.anzolin@seara.com.br',phone:'5511992976000'},{role:'Gerente',name:'Bertone Nunes Oliveira',email:'bertone.oliveira@seara.com.br',phone:'5519992363035'},{role:'',name:'Melven Borin',email:'melven.borin@seara.com.br',phone:'5511973837114'},{role:'',name:'Angelica de Novais Valerio',email:'angelica.e@seara.com.br',phone:'5511998205052'},{role:'',name:'Matheus Gois Napoli',email:'matheus.napoli@seara.com.br',phone:'5511962676628'},{role:'',name:'Vitor Gabriel Alves Xavier',email:'vitor.xavier@seara.com.br',phone:''},{role:'RENAN',name:'Renan Figueiredo Raposo',email:'renan.raposo@seara.com.br',phone:'5511934602982'},{role:'PEDRO MATIAS',name:'Pedro Francisco',email:'pedro.francisco@seara.com.br',phone:'5511991561096'},{role:'DAVID',name:'David Eduardo Dos Santos',email:'david.santos@seara.com.br',phone:'5511978166871'},{role:'ELENILDO',name:'Elenildo Ferreira da Silva Filho',email:'elenildo.filho@seara.com.br',phone:'5511976617333'},{role:'JOEL FREIRE',name:'Joel Freire',email:'joel.freire@seara.com.br',phone:'5547992638624'},{role:'',name:'Eduardo Emidio',email:'eduardo.emidio@seara.com.br',phone:'5547988532448'},{role:'FILIPE GODOI',name:'Filipe Carlos Cesar Godoi',email:'carlos.godoi@seara.com.br',phone:'5511932719313'},{role:'',name:'Thiago Alberione',email:'thiago.aquino@seara.com.br',phone:'5581998596659'},{role:'GIZELE',name:'Gizele Aparecida Siqueira Perbelini',email:'gizele.aparecida@seara.com.br',phone:'5511998357947'},{role:'TATIANA',name:'Tatiana Aparecida Dos Santos',email:'tatiana.aparecida@seara.com.br',phone:'5511933505702'},{role:'JURACI FERREIRA',name:'Juraci Ferreira Da Silva',email:'juraci.silva@seara.com.br',phone:'5511997151687'},{role:'ROGERIO',name:'Rogerio Ferreira Da Silva',email:'rogerio.silva@seara.com.br',phone:'5511994408658'},{role:'FROTA FIXA',name:'Jose Hemerson De Lima Alves',email:'jose.alves@seara.com.br',phone:'5511998387832'},{role:'FROTA FIXA',name:'Victor Xavier Santos',email:'victor.xavier@seara.com.br',phone:'5511934711373'},{role:'RESP. PLANILHA',name:'Fernando Lima Araujo',email:'lima.araujo@seara.com.br',phone:'5511913434214'},{role:'CABOTAGEM',name:'Yuri Lopes Chaves',email:'yuri.chaves@seara.com.br',phone:'5513988663441'},{role:'APOIO DOURADOS',name:'Ronnes Aragao Cardoso',email:'ronnes.cardoso@seara.com.br',phone:'5567996324245'},{role:'APOIO DOURADOS',name:'Graciela Dauzacker',email:'graciela.dauzacker@seara.com.br',phone:'5511992664202'}];
+
+// ── STATE ─────────────────────────────────────────────────────────────────────
+let activeCrits=new Set(),activeDestinos=new Set(),activeRavex=new Set();
+let activeOrigem=null,activeProg=null,activeProgTag=null,activeKpiSub=null;
+let activeKpiMots=new Set(); // multi-select motivos atrasadas
+let soAtrasadas=true; // visão completa: padrão só atrasadas
+let sortCol='embarque',sortDir=1,page=1;
+const PER_PAGE=20;
+let sendType='whatsapp',dstType='resp',selContact=null;
+
+const CC=c=>({'URGENTE MAX':'um','URGENTE':'u','CRITICO':'c','ESTOQUE OK':'e'}[c]||'e');
+const isAtr=r=>r.embarque&&r.embarque<TODAY;
+const isHj=r=>r.embarque===TODAY;
+
+function getFiltered(){
+  return RAW.filter(r=>{
+    if(activeCrits.size>0&&!activeCrits.has(r.criticidade))return false;
+    if(activeDestinos.size>0&&!activeDestinos.has(r.destino))return false;
+    if(activeRavex.size>0&&!activeRavex.has(r.ravex))return false;
+    if(activeOrigem&&r.origem!==activeOrigem)return false;
+    if(activeProg&&r.programador!==activeProg)return false;
+    if(activeProgTag&&(r.programador!==activeProgTag.prog||r.criticidade!==activeProgTag.crit))return false;
+    if(activeKpiSub){if(r.criticidade!==activeKpiSub.crit)return false;if(activeKpiSub.sub==='atr'&&!isAtr(r))return false;if(activeKpiSub.sub==='hj'&&!isHj(r))return false;}
+    if(activeKpiMots.size>0){
+      // entries can be "crit|mot" or plain mot
+      const mot=r.motivo_atraso||'(sem motivo)';
+      const crit=r.criticidade;
+      const match=[...activeKpiMots].some(k=>{
+        if(k.includes('|')){const[kc,km]=k.split('|');return kc===crit&&km===mot;}
+        return k===mot;
+      });
+      if(!match)return false;
+    }
+    return true;
+  });
+}
+function getSearched(){
+  const q=document.getElementById('search-bar').value.toLowerCase();
+  let d=getFiltered();
+  if(soAtrasadas) d=d.filter(isAtr);
+  if(q)d=d.filter(r=>Object.values(r).some(v=>String(v).toLowerCase().includes(q)));
+  return d;
+}
+function toggleSoAtrasadas(){
+  soAtrasadas=!soAtrasadas;
+  const btn=document.getElementById('btn-so-atr');
+  if(soAtrasadas){
+    btn.textContent='⛔ Só atrasadas';
+    btn.style.borderColor='var(--um)';btn.style.background='rgba(255,59,92,.15)';btn.style.color='var(--um)';
+  } else {
+    btn.textContent='📋 Ver todas';
+    btn.style.borderColor='var(--acc)';btn.style.background='rgba(79,142,247,.15)';btn.style.color='var(--acc)';
+  }
+  page=1;renderTable();
+}
+
+// ── RENDER ────────────────────────────────────────────────────────────────────
+function render(){
+  const data=getFiltered();
+  renderAtrMotivo(data);
+  renderKpi(data);
+  renderRavexFilter(data);
+  renderUnidades(data);
+  renderRanking(data);
+  renderTable();
+}
+
+function renderAtrMotivo(data){
+  // Basear sempre em TODOS os dados filtrados (sem soAtrasadas) para mostrar motivos reais
+  const atrasadas=getFiltered().filter(isAtr);
+  const total=atrasadas.length;
+  document.getElementById('atr-total-badge').textContent=total>0?`(${total} total)`:'(0)';
+  const motMap={};
+  atrasadas.forEach(r=>{
+    const mot=r.motivo_atraso||'(sem motivo)';
+    motMap[mot]=(motMap[mot]||0)+1;
+  });
+  const sorted=Object.entries(motMap).sort((a,b)=>b[1]-a[1]);
+  const wrap=document.getElementById('atr-motivo-cols');
+  wrap.innerHTML='';
+  if(sorted.length===0){
+    wrap.innerHTML='<span style="font-size:11px;color:var(--muted)">Nenhuma atrasada no filtro atual</span>';
+    return;
+  }
+  sorted.forEach(([mot,cnt])=>{
+    const pct=total>0?Math.round((cnt/total)*100):0;
+    const isActive=activeKpiMots.has(mot);
+    const borderCol=isActive?'var(--um)':'rgba(255,59,92,.25)';
+    const bgCol=isActive?'rgba(255,59,92,.12)':'var(--bg3)';
+    wrap.innerHTML+=`<div style="background:${bgCol};border:1.5px solid ${borderCol};border-radius:8px;padding:8px 12px;min-width:160px;flex:1;cursor:pointer;transition:all .13s;" onclick="toggleAtrMot('${mot.replace(/'/g,"\'")}')">
+      <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:3px;">Motivo</div>
+      <div style="font-size:11px;font-weight:700;color:var(--text);margin-bottom:5px;line-height:1.3;">${mot}</div>
+      <div style="display:flex;align-items:baseline;gap:6px;">
+        <span style="font-family:var(--fm);font-size:20px;font-weight:700;color:var(--um);line-height:1;">${cnt}</span>
+        <span style="font-size:9px;color:var(--muted);">atrasadas</span>
+        <span style="font-size:10px;color:var(--muted);margin-left:auto;">${pct}%</span>
+      </div>
+      <div style="height:3px;background:var(--border);border-radius:2px;overflow:hidden;margin-top:5px;">
+        <div style="height:100%;width:${pct}%;background:var(--um);border-radius:2px;"></div>
+      </div>
+    </div>`;
+  });
+}
+function toggleAtrMot(mot){
+  if(activeKpiMots.has(mot))activeKpiMots.delete(mot);
+  else activeKpiMots.add(mot);
+  page=1;render();
+}
+
+function renderKpi(data){
+  const cnt=c=>data.filter(r=>r.criticidade===c).length;
+  const atr=c=>data.filter(r=>r.criticidade===c&&isAtr(r)).length;
+  const hj=c=>data.filter(r=>r.criticidade===c&&isHj(r)).length;
+  [['um','URGENTE MAX'],['u','URGENTE'],['c','CRITICO'],['e','ESTOQUE OK']].forEach(([k,c])=>{
+    document.getElementById('k-'+k).textContent=cnt(c);
+    document.getElementById('kd-'+k+'-a').textContent=atr(c)+'atr';
+    document.getElementById('kd-'+k+'-h').textContent=hj(c)+'hj';
+    // mini motivos — APENAS das ATRASADAS (embarque < hoje)
+    const motMap={};
+    data.filter(r=>r.criticidade===c&&isAtr(r)&&r.motivo_atraso).forEach(r=>{
+      motMap[r.motivo_atraso]=(motMap[r.motivo_atraso]||0)+1;
+    });
+    const mSorted=Object.entries(motMap).sort((a,b)=>b[1]-a[1]);
+    const container=document.getElementById('km-'+k);
+    container.innerHTML='';
+    if(mSorted.length>0){
+      // Label identificador acima dos chips
+      container.innerHTML+=`<div style="font-size:8px;text-transform:uppercase;letter-spacing:1px;color:var(--um);margin-bottom:3px;margin-top:2px;font-weight:700;">⛔ Motivos — Atrasadas</div>`;
+      mSorted.forEach(([mn,mc])=>{
+        const key=c+'|'+mn;
+        const isAM=activeKpiMots.has(key);
+        container.innerHTML+=`<div class="kpi-mot-chip ${k}-border${isAM?' kmactive':''}" onclick="toggleKpiMot('${c}','${mn.replace(/'/g,"\\'")}',this)" title="${mn}">
+          <span class="kmc-name">${mn}</span>
+          <span class="kmc-cnt">${mc}</span>
+        </div>`;
+      });
+    }
+  });
+  document.getElementById('k-t').textContent=data.length;
+  document.getElementById('kd-t-a').textContent=data.filter(isAtr).length+'atr';
+  document.getElementById('kd-t-h').textContent=data.filter(isHj).length+'hj';
+  document.getElementById('stat-total').textContent=RAW.length;
+  document.getElementById('stat-atrasados').textContent=RAW.filter(isAtr).length;
+  document.getElementById('stat-hoje').textContent=RAW.filter(isHj).length;
+}
+
+function renderRavexFilter(data){
+  // chips inline na 2a linha de filtros
+  const rm={};
+  data.forEach(r=>{const k=r.ravex||'—';rm[k]=(rm[k]||0)+1;});
+  const sorted=Object.entries(rm).sort((a,b)=>b[1]-a[1]);
+  const wrap=document.getElementById('ravex-filter-chips');
+  wrap.innerHTML='';
+  sorted.forEach(([name,cnt])=>{
+    const isA=activeRavex.has(name);
+    const cls=ravexCls(name);
+    wrap.innerHTML+=`<span style="padding:3px 9px;border-radius:14px;font-size:10px;font-weight:600;cursor:pointer;border:1.5px solid ${isA?'var(--acc)':'var(--border)'};background:${isA?'rgba(79,142,247,.15)':'var(--bg3)'};color:var(--text);display:inline-flex;gap:5px;align-items:center;transition:all .13s;" onclick="toggleRavexStatus('${name.replace(/'/g,"\\'")}')">
+      <span>${name}</span><span style="font-family:var(--fm);color:var(--acc)">${cnt}</span>
+    </span>`;
+  });
+}
+
+function renderUnidades(data){
+  const origemMap={};
+  data.forEach(r=>{
+    if(!origemMap[r.origem])origemMap[r.origem]={total:0,motivos:{},atrasados:0,hoje:0};
+    origemMap[r.origem].total++;
+    // Para linhas com motivo: usa o motivo real
+    // Para linhas SEM motivo mas embarque hoje: usa 'Emb. HOJE'
+    // Para linhas SEM motivo e sem data especial: usa '(sem motivo)'
+    let mot=r.motivo_atraso||'';
+    if(!mot){
+      mot=isHj(r)?'Emb. HOJE':'(sem motivo)';
+    }
+    if(!origemMap[r.origem].motivos[mot])origemMap[r.origem].motivos[mot]={tot:0,atr:0,hj:0,isHoje:mot==='Emb. HOJE'};
+    origemMap[r.origem].motivos[mot].tot++;
+    if(isAtr(r))origemMap[r.origem].motivos[mot].atr++;
+    if(isHj(r))origemMap[r.origem].motivos[mot].hj++;
+    if(isAtr(r))origemMap[r.origem].atrasados++;
+    if(isHj(r))origemMap[r.origem].hoje++;
+  });
+  const sorted=Object.entries(origemMap).sort((a,b)=>b[1].total-a[1].total);
+  const grid=document.getElementById('unidades-grid');
+  grid.innerHTML='';
+  sorted.forEach(([name,info])=>{
+    // Ordenação: motivos com atrasados primeiro (por quantidade de atr desc),
+    // depois motivos só de hoje (isHoje), depois sem motivo por último
+    const allM=Object.entries(info.motivos);
+    allM.sort((a,b)=>{
+      const aIsHoje=a[1].isHoje||a[0]==='Emb. HOJE';
+      const bIsHoje=b[1].isHoje||b[0]==='Emb. HOJE';
+      const aIsSem=a[0]==='(sem motivo)';
+      const bIsSem=b[0]==='(sem motivo)';
+      // "sem motivo" vai pro fim
+      if(aIsSem&&!bIsSem)return 1;
+      if(!aIsSem&&bIsSem)return -1;
+      // "Emb. HOJE" vai depois dos motivos reais
+      if(aIsHoje&&!bIsHoje)return 1;
+      if(!aIsHoje&&bIsHoje)return -1;
+      // entre iguais: mais atrasados primeiro, depois mais hoje
+      if(b[1].atr!==a[1].atr)return b[1].atr-a[1].atr;
+      return b[1].tot-a[1].tot;
+    });
+    const maxM=allM.reduce((mx,e)=>Math.max(mx,e[1].tot),1);
+    let mHtml='';
+    allM.forEach(([mn,mc])=>{
+      if(mc.tot===0)return;
+      const pctA=maxM>0?Math.round((mc.atr/maxM)*100):0;
+      const pctH=maxM>0?Math.round((mc.hj/maxM)*100):0;
+      const isHojeRow=mn==='Emb. HOJE';
+      const isSemMotivo=mn==='(sem motivo)';
+      // nome exibido: sempre completo, "Emb. HOJE" em azul, sem motivo em cinza
+      const nmColor=isHojeRow?'color:var(--acc)':isSemMotivo?'color:var(--muted)':'color:var(--text)';
+      mHtml+=`<div class="uni-motivo-row">
+        <span class="uni-motivo-name" title="${mn}" style="white-space:normal;word-break:break-word;font-size:9px;${nmColor}">${mn}</span>
+        <div class="splitbar" style="flex-shrink:0;">
+          <div class="sb-atr" style="width:${pctA}%"></div>
+          <div class="sb-hj" style="width:${pctH}%"></div>
+        </div>
+        <div class="uni-cnt-wrap">
+          ${mc.atr>0?`<span class="cnt-atr">${mc.atr}a</span>`:''}
+          ${mc.hj>0?`<span class="cnt-hj">${mc.hj}h</span>`:''}
+          <span class="cnt-tot">${mc.tot}</span>
+        </div>
+      </div>`;
+    });
+    const isActive=activeOrigem===name;
+    grid.innerHTML+=`<div class="uni-card${isActive?' uactive':''}" onclick="toggleOrigem('${name.replace(/'/g,"\\'")}')">
+      <div class="uni-name" title="${name}">${name}</div>
+      <div style="display:flex;align-items:baseline;gap:4px;flex-wrap:wrap;">
+        <span class="uni-count">${info.total}</span>
+        <span class="uni-count-lbl">cargas</span>
+        ${info.atrasados>0?`<span class="cnt-atr" style="font-size:9px;">${info.atrasados}atr</span>`:''}
+        ${info.hoje>0?`<span class="cnt-hj" style="font-size:9px;">${info.hoje}hj</span>`:''}
+      </div>
+      <div class="uni-motivos">${mHtml}</div>
+    </div>`;
+  });
+}
+
+function renderRanking(data){
+  const pm={};
+  data.forEach(r=>{
+    if(!pm[r.programador])pm[r.programador]={um:0,u:0,c:0,e:0,total:0,atr:0,hj:0};
+    pm[r.programador][CC(r.criticidade)]++;
+    pm[r.programador].total++;
+    if(isAtr(r))pm[r.programador].atr++;
+    if(isHj(r))pm[r.programador].hj++;
+  });
+  const sorted=Object.entries(pm).sort((a,b)=>b[1].total-a[1].total);
+  const maxT=sorted[0]?.[1].total||1;
+  const grid=document.getElementById('ranking-grid');
+  grid.innerHTML='';
+  sorted.forEach(([name,c])=>{
+    const pct=Math.round((c.total/maxT)*100);
+    const isPA=activeProg===name;
+    const tags=[
+      c.um?`<span class="pc-tag um" onclick="event.stopPropagation();toggleProgTag('${esc(name)}','URGENTE MAX')">UM×${c.um}</span>`:'',
+      c.u ?`<span class="pc-tag u"  onclick="event.stopPropagation();toggleProgTag('${esc(name)}','URGENTE')">U×${c.u}</span>`:'',
+      c.c ?`<span class="pc-tag c"  onclick="event.stopPropagation();toggleProgTag('${esc(name)}','CRITICO')">C×${c.c}</span>`:'',
+      c.e ?`<span class="pc-tag e"  onclick="event.stopPropagation();toggleProgTag('${esc(name)}','ESTOQUE OK')">E×${c.e}</span>`:'',
+    ].filter(Boolean).join('');
+    grid.innerHTML+=`<div class="prog-card${isPA?' pactive':''}" onclick="toggleProg('${esc(name)}')">
+      <div class="pc-name">${name}</div>
+      <div class="pc-tags">${tags}</div>
+      <div class="pc-bar-wrap"><div class="pc-bar" style="width:${pct}%"></div></div>
+      <div class="pc-bottom">
+        <span class="pc-total">${c.total} emb.</span>
+        <span class="pc-atraso">${c.atr}atr</span>
+        <span class="pc-hoje">${c.hj}hj</span>
+      </div>
+    </div>`;
+  });
+}
+
+function renderTable(){
+  let data=getSearched();
+  data.sort((a,b)=>{let va=a[sortCol]||'',vb=b[sortCol]||'';return va<vb?-sortDir:va>vb?sortDir:0;});
+  const total=data.length;
+  document.getElementById('v-count').textContent=total+' SPEs';
+  const pages=Math.max(1,Math.ceil(total/PER_PAGE));
+  if(page>pages)page=pages;
+  const slice=data.slice((page-1)*PER_PAGE,page*PER_PAGE);
+  const tbody=document.getElementById('tbl-body');
+  tbody.innerHTML='';
+  slice.forEach(r=>{
+    const obs=(r.obs==='#N/A'||!r.obs)?'—':r.obs;
+    const emb=r.embarque?r.embarque.split('-').reverse().join('/'):'—';
+    const bl=isAtr(r)?'border-left:2px solid var(--um)':isHj(r)?'border-left:2px solid var(--acc)':'';
+    tbody.innerHTML+=`<tr style="${bl}">
+      <td style="max-width:120px">${r.programador}</td>
+      <td><span class="badge ${CC(r.criticidade)}">${r.criticidade}</span></td>
+      <td style="font-family:var(--fm)">${r.spe}</td>
+      <td><span class="rbadge ${ravexCls(r.ravex)}">${r.ravex||'—'}</span></td>
+      <td style="max-width:140px" title="${r.origem}">${r.origem}</td>
+      <td><b>${r.destino}</b></td>
+      <td style="font-family:var(--fm)">${emb}</td>
+      <td style="max-width:100px">${r.status_fabrica||'—'}</td>
+      <td style="max-width:110px">${r.motivo_atraso||'—'}</td>
+      <td style="max-width:120px" title="${r.transporte}">${r.transporte||'—'}</td>
+      <td style="max-width:140px;color:var(--muted)" title="${obs}">${obs}</td>
+    </tr>`;
+  });
+  document.getElementById('pg-info').textContent=`${(page-1)*PER_PAGE+1}–${Math.min(page*PER_PAGE,total)} de ${total}`;
+  const pBtns=document.getElementById('pg-btns');
+  pBtns.innerHTML=`<button class="pgb" onclick="goPage(page-1)" ${page===1?'disabled':''}>‹</button>`;
+  for(let i=1;i<=pages;i++){
+    if(pages<=7||Math.abs(i-page)<=2||i===1||i===pages)pBtns.innerHTML+=`<button class="pgb ${i===page?'active':''}" onclick="goPage(${i})">${i}</button>`;
+    else if(Math.abs(i-page)===3)pBtns.innerHTML+=`<span style="color:var(--muted);padding:0 3px">…</span>`;
+  }
+  pBtns.innerHTML+=`<button class="pgb" onclick="goPage(page+1)" ${page===pages?'disabled':''}>›</button>`;
+  document.querySelectorAll('th').forEach(t=>t.classList.remove('sorted'));
+  const cols=['programador','criticidade','spe','ravex','origem','destino','embarque','status_fabrica','motivo_atraso','transporte'];
+  const idx=cols.indexOf(sortCol);
+  if(idx>=0)document.querySelectorAll('th')[idx].classList.add('sorted');
+}
+
+function ravexCls(r){
+  if(!r)return 'r-outros';
+  const rl=r.toLowerCase();
+  if(rl.includes('fora do prazo'))return 'r-fora';
+  if(rl.includes('aguardando alocação'))return 'r-fora';
+  if(rl.includes('aguardando carregamento'))return 'r-carg';
+  if(rl.includes('viagem coleta'))return 'r-coleta';
+  if(rl.includes('destino'))return 'r-destino';
+  return 'r-outros';
+}
+function esc(s){return s.replace(/'/g,"\\'");}
+
+// ── CONTROLS ──────────────────────────────────────────────────────────────────
+function toggleCrit(crit,el){
+  clearSubs();
+  if(crit==='TODOS'){activeCrits.clear();document.querySelectorAll('#crit-chips .chip').forEach(c=>c.classList.remove('active'));}
+  else{
+    if(activeCrits.has(crit)){activeCrits.delete(crit);el.classList.remove('active');}
+    else{activeCrits.add(crit);el.classList.add('active');}
+    document.querySelector('[data-crit="TODOS"]').classList.remove('active');
+  }
+  page=1;render();
+}
+function toggleKpi(crit,el){
+  clearSubs();
+  if(activeCrits.has(crit)){activeCrits.delete(crit);el.classList.remove('kactive');}
+  else{activeCrits.add(crit);el.classList.add('kactive');}
+  page=1;render();
+}
+function applyKpiSub(crit,sub){
+  activeCrits.clear();activeProg=null;activeProgTag=null;activeOrigem=null;activeKpiMots.clear();
+  document.querySelectorAll('#crit-chips .chip').forEach(c=>c.classList.remove('active'));
+  activeKpiSub=(activeKpiSub&&activeKpiSub.crit===crit&&activeKpiSub.sub===sub)?null:{crit,sub};
+  page=1;render();
+}
+function toggleKpiMot(crit,mot){
+  // called from KPI mini-chips (with crit) — toggle single motivo+crit filter
+  activeProg=null;activeProgTag=null;activeOrigem=null;activeKpiSub=null;
+  // use activeKpiMots as a single-item set keyed by "crit|mot"
+  const key=crit+'|'+mot;
+  if(activeKpiMots.has(key))activeKpiMots.delete(key);
+  else{activeKpiMots.clear();activeKpiMots.add(key);}
+  page=1;render();
+}
+function clearSubs(){activeKpiSub=null;activeKpiMots.clear();}
+function toggleOrigem(name){clearSubs();activeOrigem=(activeOrigem===name)?null:name;page=1;render();}
+function toggleRavexStatus(name){clearSubs();if(activeRavex.has(name))activeRavex.delete(name);else activeRavex.add(name);page=1;render();}
+function toggleProg(name){clearSubs();activeProg=(activeProg===name)?null:name;activeProgTag=null;page=1;render();if(activeProg)document.getElementById('visao').scrollIntoView({behavior:'smooth'});}
+function toggleProgTag(prog,crit){clearSubs();activeProgTag=(activeProgTag&&activeProgTag.prog===prog&&activeProgTag.crit===crit)?null:{prog,crit};activeProg=null;page=1;render();document.getElementById('visao').scrollIntoView({behavior:'smooth'});}
+
+function resetAll(){
+  activeCrits.clear();activeDestinos.clear();activeRavex.clear();
+  activeOrigem=null;activeProg=null;activeProgTag=null;activeKpiSub=null;activeKpiMot=null;
+  document.querySelectorAll('#crit-chips .chip').forEach(c=>c.classList.remove('active'));
+  document.querySelectorAll('#dd-items input').forEach(b=>b.checked=true);
+  document.getElementById('dd-all').checked=true;
+  document.getElementById('destino-btn').textContent='Todos os destinos';
+  document.getElementById('search-bar').value='';
+  page=1;render();
+}
+function onSearch(){page=1;renderTable();}
+function sortBy(col){if(sortCol===col)sortDir*=-1;else{sortCol=col;sortDir=1;}renderTable();}
+function goPage(p){const d=getSearched();const pages=Math.max(1,Math.ceil(d.length/PER_PAGE));page=Math.max(1,Math.min(p,pages));renderTable();}
+
+function toggleDd(id){
+  ['destino-dropdown'].forEach(dd=>{if(dd!==id)document.getElementById(dd).classList.remove('open');});
+  document.getElementById(id).classList.toggle('open');
+}
+function toggleAllDest(checked){
+  document.querySelectorAll('#dd-items input').forEach(b=>{b.checked=checked;if(!checked)activeDestinos.add(b.value);});
+  if(checked)activeDestinos.clear();
+  document.getElementById('destino-btn').textContent=checked?'Todos os destinos':'0 destinos';
+  page=1;render();
+}
+function onDestChange(dest,checked){
+  if(!checked)activeDestinos.add(dest);else activeDestinos.delete(dest);
+  const tot=document.querySelectorAll('#dd-items input').length;
+  const sel=tot-activeDestinos.size;
+  document.getElementById('destino-btn').textContent=activeDestinos.size===0?'Todos os destinos':`${sel} destino(s)`;
+  document.getElementById('dd-all').checked=activeDestinos.size===0;
+  page=1;render();
+}
+
+// ── THEME ─────────────────────────────────────────────────────────────────────
+function setTheme(bg,bg2,bg3,border,text){
+  const r=document.documentElement.style;
+  r.setProperty('--bg',bg);r.setProperty('--bg2',bg2);r.setProperty('--bg3',bg3);
+  r.setProperty('--border',border);r.setProperty('--text',text);
+  document.querySelectorAll('.theme-dot').forEach(d=>d.classList.remove('tactive'));
+  event.target.classList.add('tactive');
+}
+function setCustomTheme(hex){
+  // generate dark variants from the base color
+  const bg=hex;
+  const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+  const mix=(v,t,a)=>Math.round(v*(1-a)+t*a);
+  const toHex=v=>`#${('0'+Math.round(v).toString(16)).slice(-2)}`;
+  const bg2=`${toHex(mix(r,255,.05))}${toHex(mix(g,255,.05))}${toHex(mix(b,255,.05))}`;
+  const bg3=`${toHex(mix(r,255,.1))}${toHex(mix(g,255,.1))}${toHex(mix(b,255,.1))}`;
+  const brd=`${toHex(mix(r,255,.15))}${toHex(mix(g,255,.15))}${toHex(mix(b,255,.15))}`;
+  const lum=0.299*r+0.587*g+0.114*b;
+  const text=lum>128?'#111827':'#e4e6f0';
+  document.documentElement.style.setProperty('--bg',bg);
+  document.documentElement.style.setProperty('--bg2',bg2);
+  document.documentElement.style.setProperty('--bg3',bg3);
+  document.documentElement.style.setProperty('--border',brd);
+  document.documentElement.style.setProperty('--text',text);
+}
+
+// ── SEND ──────────────────────────────────────────────────────────────────────
+function openSendModal(){
+  document.getElementById('modal-overlay').classList.add('open');
+  buildContactGrid();
+  buildDefaultMsg();
+  setSendType('whatsapp');
+  setDstType('resp');
+}
+function closeSendModal(){document.getElementById('modal-overlay').classList.remove('open');}
+function setSendType(t){
+  sendType=t;
+  document.getElementById('sbwa').classList.toggle('sbactive',t==='whatsapp');
+  document.getElementById('sbem').classList.toggle('sbactive',t==='email');
+  const note=document.getElementById('modal-note');
+  if(t==='whatsapp'){
+    note.innerHTML='💡 <b>WhatsApp:</b> Clique em "Baixar Excel + Imagem" — os arquivos são salvos automaticamente. Depois, o WhatsApp Web abre; anexe os arquivos baixados na conversa.';
+  } else {
+    note.innerHTML='💡 <b>E-mail:</b> Os arquivos Excel e imagem serão baixados. O cliente de e-mail abre com o assunto e corpo preenchidos — anexe os arquivos baixados antes de enviar.';
+  }
+  updateOtherInputs();
+}
+function setDstType(t){
+  dstType=t;
+  document.getElementById('dst-resp').classList.toggle('sbactive',t==='resp');
+  document.getElementById('dst-outro').classList.toggle('sbactive',t==='outro');
+  document.getElementById('contact-grid-wrap').style.display=t==='resp'?'block':'none';
+  document.getElementById('outro-wrap').style.display=t==='outro'?'block':'none';
+  updateOtherInputs();
+}
+function updateOtherInputs(){
+  document.getElementById('outro-wa').style.display=(dstType==='outro'&&sendType==='whatsapp')?'block':'none';
+  document.getElementById('outro-em').style.display=(dstType==='outro'&&sendType==='email')?'block':'none';
+}
+function buildContactGrid(){
+  const grid=document.getElementById('contact-grid');
+  grid.innerHTML='';selContact=null;
+  CONTACTS.forEach((c,i)=>{
+    const ph=c.phone?c.phone.replace(/^55(\d{2})(\d{4,5})(\d{4})$/,'($1) $2-$3'):'Sem telefone';
+    grid.innerHTML+=`<div class="contact-card" id="cc-${i}" onclick="selC(${i})">
+      ${c.role?`<div class="cc-role">${c.role}</div>`:''}
+      <div class="cc-name">${c.name}</div>
+      <div class="cc-info">${c.email}<br>${ph}</div>
+    </div>`;
+  });
+}
+function selC(i){selContact=i;document.querySelectorAll('.contact-card').forEach(c=>c.classList.remove('csel'));document.getElementById('cc-'+i).classList.add('csel');}
+function buildDefaultMsg(){
+  const data=getFiltered();
+  const atr=data.filter(isAtr).length,hj=data.filter(isHj).length;
+  const filtros=[...activeCrits].join(', ')||'Todos';
+  document.getElementById('msg-text').value=
+    `📦 *ALERTA EMBARQUES — ${new Date().toLocaleDateString('pt-BR')}*\n\n`+
+    `Total: ${data.length} SPEs\n`+
+    `⛔ Atrasados: ${atr}\n🔵 Hoje: ${hj}\n`+
+    `Criticidade: ${filtros}\n`+
+    (activeOrigem?`Unidade: ${activeOrigem}\n`:'')+
+    (activeProg?`Responsável: ${activeProg}\n`:'')+
+    `\nGerado via Dashboard ALP`;
+}
+
+async function sendFinal(){
+  const data=getFiltered();
+  // 1) Gera Excel
+  const ws=XLSX.utils.json_to_sheet(data.map(r=>({
+    'Programador':r.programador,'Criticidade':r.criticidade,'SPE':r.spe,
+    'Status Ravex':r.ravex,'Origem':r.origem,'Destino':r.destino,
+    'Embarque':r.embarque,'Status Fábrica':r.status_fabrica,
+    'Motivo Atraso':r.motivo_atraso,'Transportadora':r.transporte,'OBS':r.obs
+  })));
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'Embarques');
+  const xlsxName=`embarques_${new Date().toISOString().slice(0,10)}.xlsx`;
+  XLSX.writeFile(wb,xlsxName);
+
+  // 2) Captura screenshot da tabela
+  const el=document.getElementById('table-snap');
+  let imgDataUrl=null;
+  try{
+    const canvas=await html2canvas(el,{backgroundColor:getComputedStyle(document.documentElement).getPropertyValue('--bg3').trim()||'#1a1d28',scale:1.5});
+    imgDataUrl=canvas.toDataURL('image/png');
+    const a=document.createElement('a');
+    a.href=imgDataUrl;
+    a.download=`embarques_${new Date().toISOString().slice(0,10)}.png`;
+    a.click();
+  }catch(e){console.warn('Screenshot falhou',e);}
+
+  const msg=document.getElementById('msg-text').value;
+  const msgEnc=encodeURIComponent(msg);
+
+  await new Promise(r=>setTimeout(r,800));
+
+  if(sendType==='whatsapp'){
+    let phone='';
+    if(dstType==='resp'&&selContact!==null)phone=CONTACTS[selContact].phone;
+    else if(dstType==='outro')phone=document.getElementById('outro-wa').value.replace(/\D/g,'');
+    window.open(phone?`https://wa.me/${phone}?text=${msgEnc}`:`https://wa.me/?text=${msgEnc}`,'_blank');
+  } else {
+    let to='';
+    if(dstType==='resp'&&selContact!==null)to=CONTACTS[selContact].email;
+    else if(dstType==='outro')to=document.getElementById('outro-em').value;
+    const subj=encodeURIComponent(`Alerta Embarques ${new Date().toLocaleDateString('pt-BR')}`);
+    window.open(`mailto:${to}?subject=${subj}&body=${msgEnc}`,'_blank');
+  }
+  closeSendModal();
+}
+
+// ── INIT ─────────────────────────────────────────────────────────────────────
+function init(){
+  setInterval(()=>{document.getElementById('clock').textContent=new Date().toLocaleTimeString('pt-BR',{hour12:false});},1000);
+  const destinos=[...new Set(RAW.map(r=>r.destino))].sort();
+  const dc=document.getElementById('dd-items');
+  destinos.forEach(d=>{
+    const div=document.createElement('div');div.className='dd-item';
+    div.innerHTML=`<input type="checkbox" value="${d}" id="dd-${d}" checked onchange="onDestChange('${esc(d)}',this.checked)"><label for="dd-${d}" style="cursor:pointer">${d}</label>`;
+    dc.appendChild(div);
+  });
+  document.addEventListener('click',e=>{
+    if(!e.target.closest('.ddwrap'))document.getElementById('destino-dropdown').classList.remove('open');
+  });
+  render();
+}
+init();
+</script>
+</body>
+</html>
