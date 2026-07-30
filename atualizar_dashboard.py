@@ -16,6 +16,8 @@ import json
 import re
 import time
 import logging
+import subprocess
+import zipfile
 from pathlib import Path
 from datetime import datetime, date, timedelta
 
@@ -26,14 +28,48 @@ import schedule
 import ast
 HIST_PATH = Path(__file__).parent / "historico_spe_atraso.py"
 
+MAPA_MOTIVOS = {
+    "ATRASO TRANSPORTE":   "ATRASO DE TRANSPORTE",
+    "ATRASO EXPEDIÇÃO":    "ATRASO DE EXPEDIÇÃO",
+    "ATRASO EXPEDICAO":    "ATRASO DE EXPEDIÇÃO",
+    "ATRASO DE EXPEDICAO": "ATRASO DE EXPEDIÇÃO",
+    "FALTA PRODUTO":       "FALTA DE PRODUTO",
+}
+
+def normalizar_motivo(m: str) -> str:
+    return MAPA_MOTIVOS.get((m or "").strip().upper(), (m or "").strip())
+
 # -- CONFIGURACOES -------------------------------------------------------------
 
-EXCEL_PATH  = r"C:\Users\bolivei2\Desktop\PASTAS\PLANTAO\DASHBOARD\CHAT_BOT_STATUS\STATUS AB.xlsx"
+PASTA_STATUS = r"C:\Users\bolivei2\Desktop\PASTAS\PLANTAO\DASHBOARD\CHAT_BOT_STATUS"
 BBOG_PATH   = r"C:\Users\bolivei2\Desktop\PASTAS\PLANTAO\DASHBOARD\CHAT_BOT_STATUS\BBOG6616 - SPE Historico.xlsx"
 DASH_PATH   = r"C:\Users\bolivei2\Desktop\PASTAS\PLANTAO\DASHBOARD\CHAT_BOT_STATUS\dashboard\dashboard.html"
-SHEET_INDEX = 2        # terceira aba do STATUS AB (0-based)
+SHEET_INDEX = 2        # terceira aba do STATUS AB .xlsx (0-based)
 HEADER_ROW  = 2        # linha do cabecalho no STATUS AB (1-based)
 INTERVALO   = 10       # minutos entre cada atualizacao
+
+# Aba e header para .xlsb
+XLSB_SHEET  = "ATRASADOS E HOJE"
+XLSB_HEADER = 2        # linha do cabecalho no xlsb (1-based)
+
+def encontrar_status_ab():
+    """Retorna (caminho, extensao) do STATUS AB mais recente (xlsx ou xlsb)."""
+    _excluir = ('_filtrado', '_erro', ' - copia', ' copia')
+    candidatos = [
+        os.path.join(PASTA_STATUS, f)
+        for f in os.listdir(PASTA_STATUS)
+        if 'STATUS AB' in f.upper()
+        and (f.endswith('.xlsx') or f.endswith('.xlsb'))
+        and not any(e in f.lower() for e in _excluir)
+    ]
+    if not candidatos:
+        raise FileNotFoundError("Nenhum arquivo STATUS AB encontrado em " + PASTA_STATUS)
+    mais_recente = max(candidatos, key=os.path.getmtime)
+    ext = Path(mais_recente).suffix.lower()
+    log.info("STATUS AB encontrado: %s", mais_recente)
+    return mais_recente, ext
+
+import os
 
 # Indices na BBOG (linha de cabecalho = linha 2, dados a partir da linha 3)
 BBOG_COL_SPE    = 3    # coluna D = SPE
@@ -69,16 +105,31 @@ log = logging.getLogger(__name__)
 # -- FUNCOES -------------------------------------------------------------------
 
 def _datas_arquivos():
-    """Retorna (status_str, bbog_str) com a data de modificacao dos .xlsx."""
-    status_str = datetime.fromtimestamp(Path(EXCEL_PATH).stat().st_mtime).strftime('%d/%m/%Y %H:%M')
+    """Retorna (status_str, bbog_str) com a data de modificacao dos arquivos."""
+    excel_path, _ = encontrar_status_ab()
+    status_str = datetime.fromtimestamp(Path(excel_path).stat().st_mtime).strftime('%d/%m/%Y %H:%M')
     bbog_str   = datetime.fromtimestamp(Path(BBOG_PATH).stat().st_mtime).strftime('%d/%m/%Y %H:%M')
     return status_str, bbog_str
 
 
 def ler_faturados() -> set:
-    """Le a BBOG e retorna set com numeros de SPE que estao Faturados."""
+    """Le a BBOG e retorna set com numeros de SPE que estao Faturados.
+
+    O arquivo e reescrito periodicamente por sincronizacao externa (OneDrive);
+    se a leitura cair bem no meio dessa reescrita, o zip vem truncado
+    (EOFError). Tenta de novo algumas vezes antes de desistir.
+    """
     log.info("Lendo BBOG (pode demorar alguns segundos - arquivo grande)...")
-    wb = openpyxl.load_workbook(BBOG_PATH, read_only=True, data_only=True)
+    tentativas = 3
+    for tentativa in range(1, tentativas + 1):
+        try:
+            wb = openpyxl.load_workbook(BBOG_PATH, read_only=True, data_only=True)
+            break
+        except (EOFError, zipfile.BadZipFile) as e:
+            if tentativa == tentativas:
+                raise
+            log.warning("BBOG parece estar sendo reescrita agora (tentativa %d/%d): %s - aguardando 15s...", tentativa, tentativas, e)
+            time.sleep(15)
     ws = wb.worksheets[0]
 
     faturados = set()
@@ -110,65 +161,89 @@ def _spe_numerica(valor):
         return None
 
 
+def _processar_linha(row_vals):
+    """Converte uma linha (tuple de valores) em dicionario usando COL_MAP."""
+    spe_raw = row_vals[SPE_COL] if len(row_vals) > SPE_COL else None
+    spe_num = _spe_numerica(spe_raw)
+    if spe_num is None:
+        return None
+
+    rec = {}
+    for idx, chave in COL_MAP.items():
+        val = row_vals[idx] if idx < len(row_vals) else None
+
+        if chave == "embarque":
+            if isinstance(val, (datetime, date)):
+                val = val.strftime("%Y-%m-%d")
+            elif isinstance(val, (int, float)):
+                # xlsb armazena datas como numero serial
+                try:
+                    from datetime import timedelta
+                    base = datetime(1899, 12, 30)
+                    val = (base + timedelta(days=float(val))).strftime("%Y-%m-%d")
+                except Exception:
+                    val = str(val)
+            elif val is None:
+                val = ""
+            else:
+                val = str(val)
+        elif chave == "spe":
+            val = spe_num
+        elif chave == "km":
+            if val is None:
+                val = "Sem sinal"
+            else:
+                try:
+                    val = f"{float(val):.2f}"
+                except (TypeError, ValueError):
+                    val = str(val)
+        elif chave == "criticidade":
+            val = str(val).strip().replace(" +", "").upper() if val else ""
+        else:
+            val = str(val).strip() if val is not None else ""
+
+        rec[chave] = val
+    return rec
+
+
 def ler_planilha() -> list:
-    """Le STATUS AB e retorna lista de dicionarios.
-
-    Linhas cuja coluna SPE nao seja numerica sao ignoradas, evitando que
-    rotulos de tabela dinamica, totais ou cabecalhos repetidos quebrem a
-    atualizacao inteira.
-    """
-    wb = openpyxl.load_workbook(EXCEL_PATH, read_only=True, data_only=True)
-    ws = wb.worksheets[SHEET_INDEX]
-
+    """Le STATUS AB (xlsx ou xlsb) e retorna lista de dicionarios."""
+    excel_path, ext = encontrar_status_ab()
     registros = []
     ignoradas = 0
-    for row in ws.iter_rows(min_row=HEADER_ROW + 1, values_only=True):
-        if not any(v is not None for v in row):
-            continue
-        if row[0] is None:
-            continue
 
-        spe_raw = row[SPE_COL] if len(row) > SPE_COL else None
-        spe_num = _spe_numerica(spe_raw)
-        if spe_num is None:
-            ignoradas += 1
-            continue
-
-        rec = {}
-        for idx, chave in COL_MAP.items():
-            val = row[idx] if idx < len(row) else None
-
-            if chave == "embarque":
-                if isinstance(val, (datetime, date)):
-                    val = val.strftime("%Y-%m-%d")
-                elif val is None:
-                    val = ""
-                else:
-                    val = str(val)
-
-            elif chave == "spe":
-                val = spe_num
-
-            elif chave == "km":
-                if val is None:
-                    val = "Sem sinal"
-                else:
-                    try:
-                        val = f"{float(val):.2f}"
-                    except (TypeError, ValueError):
-                        val = str(val)
-
-            elif chave == "criticidade":
-                val = str(val).strip().replace(" +", "").upper() if val else ""
-
+    if ext == ".xlsb":
+        import pyxlsb
+        with pyxlsb.open_workbook(excel_path) as wb:
+            with wb.get_sheet(XLSB_SHEET) as ws:
+                for i, row in enumerate(ws.rows()):
+                    if i < XLSB_HEADER:  # pula cabecalho
+                        continue
+                    row_vals = [c.v for c in row]
+                    if not any(v is not None for v in row_vals):
+                        continue
+                    if row_vals[0] is None:
+                        continue
+                    rec = _processar_linha(row_vals)
+                    if rec is None:
+                        ignoradas += 1
+                    else:
+                        registros.append(rec)
+    else:
+        wb = openpyxl.load_workbook(excel_path, read_only=True, data_only=True)
+        ws = wb.worksheets[SHEET_INDEX]
+        for row in ws.iter_rows(min_row=HEADER_ROW + 1, values_only=True):
+            if not any(v is not None for v in row):
+                continue
+            if row[0] is None:
+                continue
+            rec = _processar_linha(row)
+            if rec is None:
+                ignoradas += 1
             else:
-                val = str(val).strip() if val is not None else ""
+                registros.append(rec)
+        wb.close()
 
-            rec[chave] = val
-
-        registros.append(rec)
-
-    wb.close()
     if ignoradas:
         log.info("Linhas ignoradas (sem SPE numerica): %d", ignoradas)
     log.info("STATUS AB lido: %d registros validos.", len(registros))
@@ -261,6 +336,64 @@ def atualizar_html(novo_raw_js: str):
     log.info("Dashboard atualizado com %d SPEs.", total)
 
 
+DEPLOY_DIR  = r"C:\Users\bolivei2\Desktop\PASTAS\PLANTAO\DASHBOARD\PRIMARIA_ALOCACAO\_deploy_pages"
+SITE_DIR    = r"C:\Users\bolivei2\Desktop\PASTAS\PLANTAO\DASHBOARD\WESLEY_VEICULOS_PARADOS\_site"
+WESLEY_DIR  = r"C:\Users\bolivei2\Desktop\PASTAS\PLANTAO\DASHBOARD\WESLEY_VEICULOS_PARADOS"
+_GUARD      = '<script>if(!sessionStorage.getItem("bn_auth"))window.location.href="/";</script>'
+ACOMP_PATH  = Path(__file__).parent / "acompanhamento.html"
+
+
+def atualizar_acompanhamento(hist: list):
+    """Injeta o historico acumulado no acompanhamento.html e copia para deploy."""
+    import shutil
+    if not ACOMP_PATH.exists():
+        log.warning("[ACOMP] acompanhamento.html nao encontrado.")
+        return
+    hist_js = json.dumps(hist, ensure_ascii=False, separators=(',', ':'))
+    bloco_global = (
+        "<script>\n"
+        "// BLOCO_HIST_VARS_INICIO\n"
+        f"var HIST={hist_js};\n"
+        "// BLOCO_HIST_VARS_FIM\n"
+        "</script>\n"
+    )
+    conteudo = ACOMP_PATH.read_text(encoding="utf-8")
+    # Remove bloco anterior (como <script> global ou dentro do IIFE)
+    padrao = r"<script>\s*// BLOCO_HIST_VARS_INICIO.*?// BLOCO_HIST_VARS_FIM\s*</script>\n?"
+    conteudo = re.sub(padrao, "", conteudo, flags=re.DOTALL)
+    padrao2 = r"// BLOCO_HIST_VARS_INICIO.*?// BLOCO_HIST_VARS_FIM\n?"
+    conteudo = re.sub(padrao2, "", conteudo, flags=re.DOTALL)
+    # Injeta como <script> global antes do IIFE principal
+    conteudo = conteudo.replace("<script>\n(function(){", bloco_global + "<script>\n(function(){", 1)
+    ACOMP_PATH.write_text(conteudo, encoding="utf-8")
+    os.makedirs(DEPLOY_DIR, exist_ok=True)
+    shutil.copy2(str(ACOMP_PATH), os.path.join(DEPLOY_DIR, "acompanhamento.html"))
+    log.info("[ACOMP] acompanhamento.html atualizado com %d registros.", len(hist))
+
+
+def _deploy_pages():
+    """Copia dashboard.html para _site/status.html.
+
+    Nao chama wrangler deploy aqui: o deploy_pages.py (processo deploy-pages)
+    e o unico responsavel por publicar _site no Cloudflare Pages a cada
+    ciclo dele. Rodar deploy duplicado daqui causava corrida entre os dois
+    processos, e o mais lento podia sobrescrever a versao mais recente
+    (ex.: diarias.html ficando desatualizado).
+    """
+    import shutil
+
+    # status.html — dashboard atualizado com guard de autenticacao
+    conteudo = Path(DASH_PATH).read_text(encoding="utf-8")
+    if 'bn_auth' not in conteudo:
+        conteudo = conteudo.replace('<head>', '<head>\n' + _GUARD, 1)
+    Path(SITE_DIR, "status.html").write_text(conteudo, encoding="utf-8")
+
+    # acompanhamento.html — sincroniza com _site se ja foi gerado
+    acomp_deploy = os.path.join(DEPLOY_DIR, "acompanhamento.html")
+    if os.path.isfile(acomp_deploy):
+        shutil.copy2(acomp_deploy, os.path.join(SITE_DIR, "acompanhamento.html"))
+
+
 def job():
     """Tarefa principal: le ambos os arquivos, filtra faturados, atualiza HTML."""
     log.info("--- Iniciando atualizacao ---")
@@ -273,6 +406,10 @@ def job():
         registros = filtrar_faturados(registros, faturados)
         novo_raw  = montar_raw_js(registros)
         atualizar_html(novo_raw)
+        try:
+            _deploy_pages()
+        except Exception as e:
+            log.error("[PAGES] Erro no deploy: %s", e)
 
         # Historico de atrasos
         hoje = date.today().strftime("%Y-%m-%d")
@@ -294,17 +431,29 @@ def job():
         for r in atrasadas:
             key = (hoje, r["spe"], r["motivo_atraso"])
             if key not in hist_keys:
-                novos.append({"data": hoje, "spe": r["spe"], "motivo": r["motivo_atraso"]})
+                novos.append({
+                    "data": hoje,
+                    "spe": r["spe"],
+                    "motivo": normalizar_motivo(r["motivo_atraso"]),
+                    "origem": r.get("origem", ""),
+                    "programador": r.get("programador", ""),
+                    "criticidade": r.get("criticidade", ""),
+                })
                 hist_keys.add(key)
         if novos:
             hist.extend(novos)
             with open(HIST_PATH, "w", encoding="utf-8") as f:
                 f.write("# Historico de SPEs com atraso\n")
-                f.write("# Formato: [{ data: 'YYYY-MM-DD', spe: 'xxxxxxx', motivo: 'motivo_atraso' }]\n")
+                f.write("# Formato: [{ data, spe, motivo, origem, programador, criticidade }]\n")
                 f.write(f"HISTORICO_SPE_ATRASO = {json.dumps(hist, ensure_ascii=False, indent=2)}\n")
             log.info("Historico atualizado: +%d novas SPEs atrasadas registradas.", len(novos))
         else:
             log.info("Nenhuma nova SPE atrasada para historico.")
+
+        try:
+            atualizar_acompanhamento(hist)
+        except Exception as e:
+            log.error("[ACOMP] Erro ao atualizar acompanhamento: %s", e)
 
     except FileNotFoundError as e:
         log.error("Arquivo nao encontrado: %s", e)
@@ -316,7 +465,7 @@ def job():
 
 if __name__ == "__main__":
     log.info("=== Atualizador de Dashboard iniciado ===")
-    log.info("STATUS AB : %s", EXCEL_PATH)
+    log.info("STATUS AB : detectado automaticamente em %s", PASTA_STATUS)
     log.info("BBOG      : %s", BBOG_PATH)
     log.info("HTML      : %s", DASH_PATH)
     log.info("Ciclo     : a cada %d minutos", INTERVALO)
